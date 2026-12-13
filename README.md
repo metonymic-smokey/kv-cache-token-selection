@@ -27,29 +27,29 @@ Code excerpts in `data/contexts/` come from the projects above and remain under 
 
 ## Reproduce
 
-Tested on an Apple M4 (16 GB) with PyTorch MPS; falls back to CPU.
+The contexts and questions are in the repo, so cloning the codebases is not needed. Everything else, including the ~1 GB of model traces, is regenerated:
 
 ```bash
 python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
-
-# 1. Clone the codebases at the commits in data/sources.txt into codebases/<name>, then build contexts
-.venv/bin/python src/build_contexts.py data/codebases.json
-
-# 2. Run the model, save keys and queries (data/traces/)
-.venv/bin/python src/collect.py
-
-# 3. Score every method against exact top-32 (results/<context>.csv)
-.venv/bin/python src/evaluate.py <context_id> ...
-
-# 4. Overheads: index build time, k-means iteration sweep
-cd src && ../.venv/bin/python time_index.py && ../.venv/bin/python kmeans_iters.py && cd ..
-
-# 5. Selection inside the model: answer quality (results/end_to_end.csv)
-cd src && ../.venv/bin/python end_to_end.py && cd ..
-
-# 6. Tables, significance tests, figures
-.venv/bin/python src/analyze.py
+./run_all.sh
 ```
+
+`run_all.sh` downloads Qwen2.5-0.5B-Instruct (~1 GB) from Hugging Face on first run, writes traces to `data/traces/`, and overwrites `results/`. It uses an NVIDIA GPU if available, otherwise Apple MPS, otherwise CPU (very slow). On an Apple M4 (16 GB) the whole pipeline takes about 45 minutes.
+
+The committed results were produced on that M4 with PyTorch MPS. On other hardware, floating-point differences can change individual numbers slightly (and timings will differ); the comparisons between methods should hold. `git diff results/` shows what changed.
+
+To rebuild the contexts from source instead, clone each codebase at the commit in `data/sources.txt` into `codebases/<name>` and run `.venv/bin/python src/build_contexts.py data/codebases.json`.
+
+Individual steps:
+
+| Step | Command | Output |
+|---|---|---|
+| 1 | `src/collect.py [context ...]` | `data/traces/<context>/` |
+| 2 | `src/evaluate.py [context ...]` | `results/<context>.csv` |
+| 3 | `src/time_index.py` | `results/index_build_time.csv` |
+| 4 | `src/kmeans_iters.py [--plot-only]` | `results/kmeans_iters.csv`, figure |
+| 5 | `src/end_to_end.py [--resume] [context ...]` | `results/end_to_end.csv` |
+| 6 | `src/analyze.py` | `results/summary.md`, figures |
 
 ## Files
 

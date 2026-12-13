@@ -16,7 +16,7 @@ Per (question, method) we record:
   same_full   whether the answer is identical to the full-attention answer
 
 Output: results/end_to_end.csv
-Usage: python src/end_to_end.py [context_id ...]   (default: test + out-of-domain contexts)
+Usage: python src/end_to_end.py [--resume] [context_id ...]   (default: test + out-of-domain contexts)
 """
 import copy
 import csv
@@ -163,15 +163,18 @@ def run_question(model, tok, cache, n_ctx, suffix, ref_ids, stop_ids):
 
 
 def main():
-    ids = sys.argv[1:] or DEFAULT_CONTEXTS
+    resume = "--resume" in sys.argv   # keep rows already in results/end_to_end.csv
+    ids = [a for a in sys.argv[1:] if not a.startswith("--")] or DEFAULT_CONTEXTS
     tok = AutoTokenizer.from_pretrained(MODEL)
-    dev = "mps" if torch.backends.mps.is_available() else "cpu"
+    dev = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16,
                                                  attn_implementation="sparse").to(dev).eval()
     stop_ids = {tok.eos_token_id, tok.convert_tokens_to_ids("<|im_end|>")}
     out = ROOT / "results" / "end_to_end.csv"
     fields = ["context", "split", "qid", "qtype", "method", "param", "nll", "f1_ref", "f1_full", "same_full", "answer"]
     done = set()
+    if out.exists() and not resume:
+        out.unlink()
     if out.exists():
         done = {(r["context"], r["qid"], r["method"], r["param"]) for r in csv.DictReader(out.open())}
     f = out.open("a", newline="")

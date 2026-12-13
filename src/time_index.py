@@ -24,6 +24,8 @@ TRACES = ROOT / "data" / "traces"
 def sync():
     if DEV.type == "mps":
         torch.mps.synchronize()
+    elif DEV.type == "cuda":
+        torch.cuda.synchronize()
 
 
 def main():

@@ -46,7 +46,7 @@ PCA_DIMS = [4, 8, 16]
 CLUSTER_SIZES = [16, 32, 64]            # average tokens per k-means cluster
 KMEANS_ITERS = 20
 SEED = 0
-DEV = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+DEV = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
 
 
 def kmeans(x: torch.Tensor, c: int, iters: int, gen: torch.Generator):

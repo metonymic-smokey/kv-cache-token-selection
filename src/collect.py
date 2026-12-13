@@ -50,7 +50,7 @@ AttentionMaskInterface.register("capture", sdpa_mask)
 
 
 def device():
-    return "mps" if torch.backends.mps.is_available() else "cpu"
+    return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 def load():
