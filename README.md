@@ -14,6 +14,12 @@ A small local LLM (Qwen2.5-0.5B-Instruct) reads a slice of a codebase into its K
 
 Results, tables and significance tests: [`results/summary.md`](results/summary.md). Figures: `results/fig_*.png`.
 
+### The key idea: similarity scores are attention scores
+
+Attention weights are `softmax(q·k / √d)`. Softmax keeps the order of the scores, so **the tokens with the highest q·k are exactly the tokens with the most attention weight**. Ranking cached keys by q·k is therefore the same as ranking them by attention, and the ground truth used throughout ("top 32 by q·k") is the 32 tokens each head attends to most.
+
+Every method here tries to find those high-q·k tokens without scoring every key. For k-means this is exact at the cluster level: a centroid is the mean of its member keys, and the dot product is linear, so `q·centroid` equals the cluster's average attention score. Clusters are picked by average score, so a single high-scoring key inside a low-average cluster can be missed. This is the source of k-means' recall loss.
+
 ## Data
 
 All evaluation data was created for this project; no existing benchmark is used.
