@@ -7,6 +7,7 @@ treat thousands of correlated queries from one question as independent.
 Outputs (results/):
   summary.md                tables + significance tests
   fig_recall_vs_cost.png    recall@32 vs cost, one panel per split
+  fig_recall_vs_cost_main.png  same, test splits and main methods only
   fig_by_layer.png          recall by layer at the chosen budget
   fig_by_qtype.png          recall by question type at the chosen budget
   fig_answer_location.png   share of labelled answer-line tokens kept
@@ -428,6 +429,35 @@ def main():
     axes[-1].legend(fontsize=7.5, loc="upper left", bbox_to_anchor=(1.02, 1))
     fig.tight_layout()
     fig.savefig(RES / "fig_recall_vs_cost.png", dpi=160)
+
+    # Figure 1b: recall vs cost, test splits only, main methods only
+    main = [("kmeans", 16), ("pca", 4), ("pca", 16), ("rp", 4), ("recency", 0), ("random", 0)]
+    tests = [x for x in splits if x[0] != "dev"]
+    fig, axes = plt.subplots(1, len(tests), figsize=(5.4 * len(tests), 4.4), sharey=True)
+    axes = np.atleast_1d(axes)
+    for ax, (s, title) in zip(axes, tests):
+        ax.axhline(1.0, color="black", ls="--", lw=1, label="Full attention (unmodified model), cost 1.0")
+        for m, p in main:
+            pts = [(vec(per_q, s, m, p, b)[1].mean(), vec(per_q, s, m, p, b)[0].mean()) for b in budgets]
+            xs, ys = zip(*pts)
+            ax.plot(xs, ys, ":" if p == 4 else "-", marker="o", ms=4, lw=2 if m == "kmeans" else 1.4,
+                    color=COLOR[m], label=name(m, p))
+            if m == "kmeans":
+                i = budgets.index(BUDGET)
+                ax.annotate(f"{ys[i]:.2f} at {BUDGET:.0%} budget", (xs[i], ys[i]), xytext=(12, -16),
+                            textcoords="offset points", fontsize=8, color=COLOR[m])
+        ax.set_title(title)
+        ax.set_xlabel("Share of cache read (cost)")
+        ax.set_xlim(0, 0.6)
+        ax.grid(alpha=0.3)
+    axes[0].set_ylabel("Recall@32 vs exact top-k")
+    axes[0].set_ylim(0, 1.05)
+    axes[-1].legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.02, 1))
+    fig.text(0.5, 0.005, "Each point is one budget (2%, 5%, 10%, 20% of code tokens). "
+             "k-means (cluster 16), PCA (r=4) and random projection (r=4) have the same cost at each budget.",
+             ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(RES / "fig_recall_vs_cost_main.png", dpi=160)
 
     # Figure 2: recall by layer
     fig, axes = plt.subplots(1, len(splits), figsize=(5.2 * len(splits), 4), sharey=True)
