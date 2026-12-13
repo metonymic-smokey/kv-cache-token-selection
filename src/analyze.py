@@ -9,6 +9,8 @@ Outputs (results/):
   fig_recall_vs_cost.png    recall@32 vs cost, one panel per split
   fig_by_layer.png          recall by layer at the chosen budget
   fig_by_qtype.png          recall by question type at the chosen budget
+  fig_answer_location.png   share of labelled answer-line tokens kept
+  fig_multiplications.png   attention multiplications per query vector (computed)
 
 Usage: python src/analyze.py
 """
@@ -287,6 +289,64 @@ def end_to_end():
     return out
 
 
+def multiplications(per_q):
+    """Multiplications per query vector (one layer, one query head), computed from shapes, not measured.
+
+    n context tokens, d = head dim, b = B*n selected tokens. Every method scores the b selected keys
+    (q·k for the softmax) and takes a weighted sum of their b values; on top of that, choosing them costs:
+      full attention   scores and values for all n tokens
+      exact (oracle)   n·d to score every key exactly
+      k-means          (n / cluster)·d for the centroids
+      PCA / random     n·r for the projected keys (projecting q itself, r·d, is negligible and left out)
+      recency/random   nothing (no query-dependent choice)
+    Returns (summary lines, rows) with rows = (label, short label, scoring, values, recall on test, method).
+    """
+    import json as _json
+    traces = ROOT / "data" / "traces"
+    ctx = []
+    for d in sorted(p for p in traces.iterdir() if (p / "meta.json").exists()) if traces.exists() else []:
+        n = _json.loads((d / "meta.json").read_text())["n_ctx"]
+        dim = np.load(d / "context_keys.npy", mmap_mode="r").shape[-1]
+        ctx.append((n, dim))
+    if not ctx:
+        return [], []
+    n, d = float(np.mean([c[0] for c in ctx])), ctx[0][1]
+    b = BUDGET * n
+
+    def count(m, p):
+        if m == "full":
+            return n * d, n * d
+        pick = {"exact": n * d - b * d,  # the selected keys were already scored
+                "kmeans": (n / p) * d if m == "kmeans" else 0,
+                "pca": n * p, "rp": n * p}.get(m, 0.0)
+        return pick + b * d, b * d
+
+    order = [("full", 0), ("exact", 0), ("kmeans", 16), ("pca", 16), ("pca", 4), ("rp", 16), ("rp", 4), ("recency", 0), ("random", 0)]
+    short = {"full": "Full\nattention", "exact": "Oracle\ntop-10%", "kmeans": "k-means\n16",
+             "recency": "Recency", "random": "Random"}
+    rows = []
+    for m, p in order:
+        sc, va = count(m, p)
+        if m == "full":
+            rec, lab = 1.0, "Full attention (unmodified model)"
+        else:
+            keys = [k for k in per_q if k[0] == "test" and k[4] == m and k[5] == p and k[6] == BUDGET]
+            rec, lab = (np.mean([per_q[k][0] for k in keys]) if keys else float("nan")), name(m, p)
+        rows.append((lab, short.get(m) or f"{'PCA' if m == 'pca' else 'Baseline'}\nr={p}", sc, va, rec, m))
+    full_total = 2 * n * d
+    out = ["\n## Multiplications per query vector (computed from shapes, not measured)\n",
+           f"One query head in one layer, mean context of {n:,.0f} tokens across all splits, head dim {d}, "
+           f"budget B = {BUDGET:.0%} ({b:,.0f} tokens). Scoring = q·k products, including choosing the tokens; "
+           "values = the attention-weighted sum over the selected tokens' values. Not counted: softmax, top-k, "
+           "projecting the query (r × 64, negligible), and building the index (see build time above). "
+           "Sparse attention in this project is simulated by masking, so no wall-clock speedup was measured.\n",
+           "| Method | Recall@32 (test) | Scoring (×1000) | Values (×1000) | Total (×1000) | vs full |",
+           "|---|---|---|---|---|---|"]
+    for lab, _, sc, va, rec, _ in rows:
+        out.append(f"| {lab} | {rec:.3f} | {sc / 1e3:,.0f} | {va / 1e3:,.0f} | {(sc + va) / 1e3:,.0f} | {(sc + va) / full_total:.1%} |")
+    return out, rows
+
+
 def main():
     per_q, by_layer = load()
     splits = [s for s in SPLITS if any(k[0] == s[0] for k in per_q)]
@@ -331,6 +391,8 @@ def main():
 
     out += overheads()
     out += bytes_per_token(per_q)
+    mult_lines, mult_rows = multiplications(per_q)
+    out += mult_lines
     out += answer_location()
     out += end_to_end()
     (RES / "summary.md").write_text("\n".join(out) + "\n")
@@ -423,6 +485,32 @@ def main():
                  ha="center", fontsize=8)
         fig.tight_layout(rect=(0, 0.04, 1, 1))
         fig.savefig(RES / "fig_answer_location.png", dpi=160)
+
+    # Figure 6: multiplications per query vector
+    if mult_rows:
+        fig, ax = plt.subplots(figsize=(9, 4.4))
+        xs = np.arange(len(mult_rows))
+        colors = ["#222222" if m in ("full", "exact") else COLOR[m] for *_, m in mult_rows]
+        sc = np.array([r[2] for r in mult_rows]) / 1e3
+        va = np.array([r[3] for r in mult_rows]) / 1e3
+        ax.bar(xs, sc, color=colors, label="Scoring (q·k, incl. choosing tokens)")
+        ax.bar(xs, va, bottom=sc, color=colors, alpha=0.4, hatch="//", edgecolor="white",
+               label="Weighted sum of values")
+        for x, (_, _, s_, v_, rec, _) in zip(xs, mult_rows):
+            ax.text(x, (s_ + v_) / 1e3 + 15, f"{(s_ + v_) / (mult_rows[0][2] + mult_rows[0][3]):.0%}\nrecall {rec:.2f}",
+                    ha="center", va="bottom", fontsize=7.5)
+        ax.set_xticks(xs, [r[1] for r in mult_rows], fontsize=8)
+        ax.set_ylabel("Multiplications per query vector (thousands)")
+        ax.set_ylim(0, (mult_rows[0][2] + mult_rows[0][3]) / 1e3 * 1.18)
+        ax.set_title(f"Attention multiplications at B = {BUDGET:.0%} (computed from shapes; labels: share of full, recall on test)",
+                     fontsize=9.5)
+        ax.legend(fontsize=8, loc="upper right")
+        ax.grid(alpha=0.3, axis="y")
+        fig.text(0.5, 0.005, "Baseline = random projection (ML baseline). One query head in one layer. "
+                 "Index build cost and softmax/top-k not included; no hardware speedup was measured.",
+                 ha="center", fontsize=7.5)
+        fig.tight_layout(rect=(0, 0.035, 1, 1))
+        fig.savefig(RES / "fig_multiplications.png", dpi=160)
 
     print((RES / "summary.md").read_text())
 

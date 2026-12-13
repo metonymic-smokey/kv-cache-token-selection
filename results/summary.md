@@ -192,6 +192,22 @@ Qwen2.5-0.5B stores 12 KB of keys + values per cached token (24 layers × 2 KV h
 | Random proj. (ML baseline, r=4) | 0.207 | 0.805 | 23.7 | 13.1% | 5.6 | 3.1% |
 | Recency | 0.363 | 0.819 | 18.1 | 10.0% | 0.0 | 0.0% |
 
+## Multiplications per query vector (computed from shapes, not measured)
+
+One query head in one layer, mean context of 13,737 tokens across all splits, head dim 64, budget B = 10% (1,374 tokens). Scoring = q·k products, including choosing the tokens; values = the attention-weighted sum over the selected tokens' values. Not counted: softmax, top-k, projecting the query (r × 64, negligible), and building the index (see build time above). Sparse attention in this project is simulated by masking, so no wall-clock speedup was measured.
+
+| Method | Recall@32 (test) | Scoring (×1000) | Values (×1000) | Total (×1000) | vs full |
+|---|---|---|---|---|---|
+| Full attention (unmodified model) | 1.000 | 879 | 879 | 1,758 | 100.0% |
+| Exact top-10% (oracle selection) | 1.000 | 879 | 88 | 967 | 55.0% |
+| k-means (cluster=16) | 0.933 | 143 | 88 | 231 | 13.1% |
+| PCA (r=16) | 0.889 | 308 | 88 | 396 | 22.5% |
+| PCA (r=4) | 0.500 | 143 | 88 | 231 | 13.1% |
+| Random proj. (ML baseline, r=16) | 0.390 | 308 | 88 | 396 | 22.5% |
+| Random proj. (ML baseline, r=4) | 0.222 | 143 | 88 | 231 | 13.1% |
+| Recency | 0.396 | 88 | 88 | 176 | 10.0% |
+| Random | 0.100 | 88 | 88 | 176 | 10.0% |
+
 ## Answer-location check (B = 10%)
 
 Each question's hand-labelled answer lines (`answer_location`) mapped to context tokens. **Coverage** = share of those tokens the method selected, averaged over every query while the model answers. Random selection keeps about 10% by chance. Mean ± standard error over questions.
