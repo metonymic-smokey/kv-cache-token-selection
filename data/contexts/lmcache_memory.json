@@ -1,7 +1,7 @@
 {
  "id": "lmcache_memory",
  "split": "test",
- "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1",
+ "root": "codebases/lmcache/lmcache/v1",
  "approx_tokens": 11300,
  "files": [
   {

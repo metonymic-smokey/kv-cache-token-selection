@@ -1,12 +1,12 @@
 [
- {"id": "vllm_kv_cache_manager", "split": "dev",  "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/vllm/vllm/v1/core", "include": ["kv_cache_manager.py"], "max_tokens": 32000},
- {"id": "vllm_block_pool",       "split": "dev",  "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/vllm/vllm/v1/core", "include": ["block_pool.py", "kv_cache_utils.py"], "max_tokens": 32000},
- {"id": "sglang_radix_cache",    "split": "dev",  "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/sglang/python/sglang/srt/mem_cache", "include": ["radix_cache.py"], "max_tokens": 32000},
- {"id": "sglang_prefix_alloc",   "split": "dev",  "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/sglang/python/sglang/srt/mem_cache", "include": ["base_prefix_cache.py", "allocation.py"], "max_tokens": 32000},
- {"id": "lmcache_eviction",      "split": "test", "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1/distributed", "include": ["eviction.py", "eviction_policy"], "max_tokens": 32000},
- {"id": "lmcache_l1_manager",    "split": "test", "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1/distributed", "include": ["l1_manager/base.py", "api.py"], "max_tokens": 32000},
- {"id": "lmcache_memory",        "split": "test", "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1", "include": ["memory_management.py"], "max_tokens": 32000},
- {"id": "lmcache_l2_storage",    "split": "test", "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1/distributed/l2_adapters", "include": ["base.py", "fs_l2_adapter.py"], "max_tokens": 32000},
- {"id": "faiss_clustering",      "split": "test_ood", "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/faiss/faiss", "include": ["Clustering.h", "Clustering.cpp", "IndexFlat.h"], "max_tokens": 32000},
- {"id": "faiss_ivf",             "split": "test_ood", "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/faiss/faiss", "include": ["IndexIVF.h", "IndexIVF.cpp"], "max_tokens": 32000}
+ {"id": "vllm_kv_cache_manager", "split": "dev",  "root": "codebases/vllm/vllm/v1/core", "include": ["kv_cache_manager.py"], "max_tokens": 32000},
+ {"id": "vllm_block_pool",       "split": "dev",  "root": "codebases/vllm/vllm/v1/core", "include": ["block_pool.py", "kv_cache_utils.py"], "max_tokens": 32000},
+ {"id": "sglang_radix_cache",    "split": "dev",  "root": "codebases/sglang/python/sglang/srt/mem_cache", "include": ["radix_cache.py"], "max_tokens": 32000},
+ {"id": "sglang_prefix_alloc",   "split": "dev",  "root": "codebases/sglang/python/sglang/srt/mem_cache", "include": ["base_prefix_cache.py", "allocation.py"], "max_tokens": 32000},
+ {"id": "lmcache_eviction",      "split": "test", "root": "codebases/lmcache/lmcache/v1/distributed", "include": ["eviction.py", "eviction_policy"], "max_tokens": 32000},
+ {"id": "lmcache_l1_manager",    "split": "test", "root": "codebases/lmcache/lmcache/v1/distributed", "include": ["l1_manager/base.py", "api.py"], "max_tokens": 32000},
+ {"id": "lmcache_memory",        "split": "test", "root": "codebases/lmcache/lmcache/v1", "include": ["memory_management.py"], "max_tokens": 32000},
+ {"id": "lmcache_l2_storage",    "split": "test", "root": "codebases/lmcache/lmcache/v1/distributed/l2_adapters", "include": ["base.py", "fs_l2_adapter.py"], "max_tokens": 32000},
+ {"id": "faiss_clustering",      "split": "test_ood", "root": "codebases/faiss/faiss", "include": ["Clustering.h", "Clustering.cpp", "IndexFlat.h"], "max_tokens": 32000},
+ {"id": "faiss_ivf",             "split": "test_ood", "root": "codebases/faiss/faiss", "include": ["IndexIVF.h", "IndexIVF.cpp"], "max_tokens": 32000}
 ]

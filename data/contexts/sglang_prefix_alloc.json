@@ -1,7 +1,7 @@
 {
  "id": "sglang_prefix_alloc",
  "split": "dev",
- "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/sglang/python/sglang/srt/mem_cache",
+ "root": "codebases/sglang/python/sglang/srt/mem_cache",
  "approx_tokens": 17330,
  "files": [
   {

@@ -1,7 +1,7 @@
 {
  "id": "lmcache_eviction",
  "split": "test",
- "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1/distributed",
+ "root": "codebases/lmcache/lmcache/v1/distributed",
  "approx_tokens": 9628,
  "files": [
   {

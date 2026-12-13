@@ -17,7 +17,8 @@ MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 CODE_EXTS = {".py", ".c", ".h", ".cpp", ".hpp", ".cu", ".java", ".go", ".rs", ".js", ".ts", ".sql", ".sh"}
 SKIP_DIRS = {".git", "node_modules", "venv", ".venv", "site-packages", "third_party", "__pycache__", "build", "dist"}
 MAX_FILE_BYTES = 200_000
-OUT = Path(__file__).resolve().parent.parent / "data" / "contexts"
+PROJECT = Path(__file__).resolve().parent.parent
+OUT = PROJECT / "data" / "contexts"
 
 
 def code_files(root: Path, include: list[str] | None):
@@ -35,7 +36,7 @@ def code_files(root: Path, include: list[str] | None):
 
 
 def build(entry: dict, tok) -> dict:
-    root = Path(entry["root"]).expanduser()
+    root = PROJECT / entry["root"]          # relative to the project folder, e.g. codebases/faiss/faiss
     cap = entry.get("max_tokens", 32000)
     parts, spans, n_tok = [], [], 0
     for path in code_files(root, entry.get("include")):
@@ -50,7 +51,7 @@ def build(entry: dict, tok) -> dict:
     text = "".join(parts)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{entry['id']}.txt").write_text(text)
-    meta = {"id": entry["id"], "split": entry["split"], "root": str(root),
+    meta = {"id": entry["id"], "split": entry["split"], "root": entry["root"],
             "approx_tokens": n_tok, "files": spans}
     (OUT / f"{entry['id']}.json").write_text(json.dumps(meta, indent=1))
     return meta

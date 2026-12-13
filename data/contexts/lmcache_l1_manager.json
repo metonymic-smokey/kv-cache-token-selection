@@ -1,7 +1,7 @@
 {
  "id": "lmcache_l1_manager",
  "split": "test",
- "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1/distributed",
+ "root": "codebases/lmcache/lmcache/v1/distributed",
  "approx_tokens": 20633,
  "files": [
   {

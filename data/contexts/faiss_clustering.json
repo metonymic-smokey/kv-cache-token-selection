@@ -1,7 +1,7 @@
 {
  "id": "faiss_clustering",
  "split": "test_ood",
- "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/faiss/faiss",
+ "root": "codebases/faiss/faiss",
  "approx_tokens": 8604,
  "files": [
   {
