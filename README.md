@@ -34,7 +34,7 @@ python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ./run_all.sh
 ```
 
-`run_all.sh` downloads Qwen2.5-0.5B-Instruct (~1 GB) from Hugging Face on first run, writes traces to `data/traces/`, and overwrites `results/`. It uses an NVIDIA GPU if available, otherwise Apple MPS, otherwise CPU (very slow). On an Apple M4 (16 GB) the whole pipeline takes about 45 minutes.
+`run_all.sh` downloads Qwen2.5-0.5B-Instruct (~1 GB) from Hugging Face on first run, writes traces to `data/traces/`, and overwrites `results/`. It uses an NVIDIA GPU if available, otherwise Apple MPS, otherwise CPU (very slow). On an Apple M4 (16 GB) a full run from a fresh clone took 32 minutes, plus package installation. A test rerun matched the committed results to within 1.5e-6 (identical end-to-end answers); only timings changed, which vary from run to run (k-means build time was 1.04× prefill in one run and 0.86× in another).
 
 The committed results were produced on that M4 with PyTorch MPS. On other hardware, floating-point differences can change individual numbers slightly (and timings will differ); the comparisons between methods should hold. `git diff results/` shows what changed.
 
