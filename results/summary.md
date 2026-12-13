@@ -32,6 +32,20 @@ Recall@32 against exact top-k. Each question's recall is averaged over all layer
 | PCA (r=16) − Random proj. (ML baseline, r=16) (same dims) | +0.470 | [+0.460, +0.479] | 1.1e-05 |
 | k-means (cluster=16) − Recency | +0.530 | [+0.494, +0.562] | 1.1e-05 |
 
+**By budget** (recall@32, with cost in brackets; budget = share of code tokens kept)
+
+| Method | B = 2% | B = 5% | B = 10% | B = 20% |
+|---|---|---|---|---|
+| k-means (cluster=16) | 0.674 (0.08) | 0.839 (0.11) | 0.926 (0.16) | 0.976 (0.26) |
+| k-means (cluster=32) | 0.588 (0.05) | 0.773 (0.08) | 0.885 (0.13) | 0.957 (0.23) |
+| k-means (cluster=64) | 0.493 (0.04) | 0.694 (0.07) | 0.829 (0.12) | 0.928 (0.22) |
+| PCA (r=4) | 0.189 (0.08) | 0.337 (0.11) | 0.497 (0.16) | 0.690 (0.26) |
+| PCA (r=16) | 0.568 (0.27) | 0.762 (0.30) | 0.880 (0.35) | 0.956 (0.45) |
+| Random proj. (ML baseline, r=4) | 0.056 (0.08) | 0.124 (0.11) | 0.220 (0.16) | 0.377 (0.26) |
+| Random proj. (ML baseline, r=16) | 0.144 (0.27) | 0.269 (0.30) | 0.410 (0.35) | 0.593 (0.45) |
+| Recency | 0.225 (0.02) | 0.319 (0.05) | 0.396 (0.10) | 0.480 (0.20) |
+| Random | 0.020 (0.02) | 0.050 (0.05) | 0.100 (0.10) | 0.200 (0.20) |
+
 **By question type** (recall@32 at the budget above)
 
 | Method | cross_reference | local | long_range | scattered |
@@ -70,6 +84,20 @@ Recall@32 against exact top-k. Each question's recall is averaged over all layer
 | PCA (r=16) − Random proj. (ML baseline, r=16) (same dims) | +0.498 | [+0.490, +0.507] | 1.1e-05 |
 | k-means (cluster=16) − Recency | +0.537 | [+0.499, +0.572] | 1.1e-05 |
 
+**By budget** (recall@32, with cost in brackets; budget = share of code tokens kept)
+
+| Method | B = 2% | B = 5% | B = 10% | B = 20% |
+|---|---|---|---|---|
+| k-means (cluster=16) | 0.685 (0.08) | 0.848 (0.11) | 0.933 (0.16) | 0.979 (0.26) |
+| k-means (cluster=32) | 0.600 (0.05) | 0.784 (0.08) | 0.893 (0.13) | 0.962 (0.23) |
+| k-means (cluster=64) | 0.512 (0.04) | 0.711 (0.07) | 0.843 (0.12) | 0.938 (0.22) |
+| PCA (r=4) | 0.180 (0.08) | 0.332 (0.11) | 0.500 (0.16) | 0.701 (0.26) |
+| PCA (r=16) | 0.589 (0.27) | 0.778 (0.30) | 0.889 (0.35) | 0.960 (0.45) |
+| Random proj. (ML baseline, r=4) | 0.054 (0.08) | 0.123 (0.11) | 0.222 (0.16) | 0.384 (0.26) |
+| Random proj. (ML baseline, r=16) | 0.134 (0.27) | 0.253 (0.30) | 0.390 (0.35) | 0.576 (0.45) |
+| Recency | 0.244 (0.02) | 0.332 (0.05) | 0.396 (0.10) | 0.495 (0.20) |
+| Random | 0.020 (0.02) | 0.050 (0.05) | 0.100 (0.10) | 0.200 (0.20) |
+
 **By question type** (recall@32 at the budget above)
 
 | Method | cross_reference | local | long_range | scattered |
@@ -107,6 +135,20 @@ Recall@32 against exact top-k. Each question's recall is averaged over all layer
 | PCA (r=8) − Random proj. (ML baseline, r=8) (same dims) | +0.430 | [+0.422, +0.441] | 0.012 |
 | PCA (r=16) − Random proj. (ML baseline, r=16) (same dims) | +0.496 | [+0.482, +0.511] | 0.012 |
 | k-means (cluster=16) − Recency | +0.569 | [+0.513, +0.611] | 0.012 |
+
+**By budget** (recall@32, with cost in brackets; budget = share of code tokens kept)
+
+| Method | B = 2% | B = 5% | B = 10% | B = 20% |
+|---|---|---|---|---|
+| k-means (cluster=16) | 0.689 (0.08) | 0.851 (0.11) | 0.933 (0.16) | 0.978 (0.26) |
+| k-means (cluster=32) | 0.591 (0.05) | 0.778 (0.08) | 0.889 (0.13) | 0.960 (0.23) |
+| k-means (cluster=64) | 0.501 (0.04) | 0.701 (0.07) | 0.834 (0.12) | 0.931 (0.22) |
+| PCA (r=4) | 0.189 (0.08) | 0.337 (0.11) | 0.504 (0.16) | 0.698 (0.26) |
+| PCA (r=16) | 0.576 (0.27) | 0.766 (0.30) | 0.883 (0.35) | 0.958 (0.45) |
+| Random proj. (ML baseline, r=4) | 0.050 (0.08) | 0.114 (0.11) | 0.207 (0.16) | 0.365 (0.26) |
+| Random proj. (ML baseline, r=16) | 0.126 (0.27) | 0.245 (0.30) | 0.387 (0.35) | 0.575 (0.45) |
+| Recency | 0.203 (0.02) | 0.285 (0.05) | 0.363 (0.10) | 0.472 (0.20) |
+| Random | 0.020 (0.02) | 0.050 (0.05) | 0.100 (0.10) | 0.200 (0.20) |
 
 **By question type** (recall@32 at the budget above)
 

@@ -379,6 +379,16 @@ def main():
         for (lab, _, _), (d, lo, hi, _), p in zip(tests, res, adj):
             out.append(f"| {lab} | {d:+.3f} | [{lo:+.3f}, {hi:+.3f}] | {p:.2g} |")
 
+        out.append("\n**By budget** (recall@32, with cost in brackets; budget = share of code tokens kept)\n")
+        out.append("| Method | " + " | ".join(f"B = {b:.0%}" for b in budgets) + " |\n|---|" + "---|" * len(budgets))
+        for m, p in [("kmeans", 16), ("kmeans", 32), ("kmeans", 64), ("pca", 4), ("pca", 16), ("rp", 4), ("rp", 16),
+                     ("recency", 0), ("random", 0)]:
+            cells = []
+            for b in budgets:
+                r, c = vec(per_q, s, m, p, b)
+                cells.append(f"{r.mean():.3f} ({c.mean():.2f})")
+            out.append(f"| {name(m, p)} | " + " | ".join(cells) + " |")
+
         out.append("\n**By question type** (recall@32 at the budget above)\n")
         qtypes = sorted({k[3] for k in per_q if k[0] == s})
         out.append("| Method | " + " | ".join(qtypes) + " |\n|---|" + "---|" * len(qtypes))
