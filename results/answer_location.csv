@@ -1,0 +1,901 @@
+context,split,qid,qtype,answer_location,answer_tokens,context_tokens,method,param,metric,value
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,exact,0,coverage,0.56163
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,exact,0,recall_check,1.0
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,kmeans,16,coverage,0.65662
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,kmeans,16,recall_check,0.9372
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,pca,16,coverage,0.42598
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,pca,16,recall_check,0.91005
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,pca,4,coverage,0.41453
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,pca,4,recall_check,0.61696
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,random,0,coverage,0.09988
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,random,0,recall_check,0.09977
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,recency,0,coverage,1.0
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,recency,0,recall_check,0.57071
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,reference,0,attention_on_answer,0.06606
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,reference,0,top32_in_answer,0.26139
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,rp,16,coverage,0.21494
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,rp,16,recall_check,0.37048
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,rp,4,coverage,0.18078
+faiss_clustering,test_ood,q1,local,IndexFlat.h:222-240,128,8625,rp,4,recall_check,0.22342
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,exact,0,coverage,0.34871
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,exact,0,recall_check,1.0
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,kmeans,16,coverage,0.39417
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,kmeans,16,recall_check,0.91683
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,pca,16,coverage,0.295
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,pca,16,recall_check,0.87757
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,pca,4,coverage,0.1867
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,pca,4,recall_check,0.50397
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,random,0,coverage,0.0999
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,random,0,recall_check,0.09978
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,recency,0,coverage,0.0
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,recency,0,recall_check,0.30147
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,reference,0,attention_on_answer,0.02301
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,reference,0,top32_in_answer,0.05738
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,rp,16,coverage,0.18808
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,rp,16,recall_check,0.37024
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,rp,4,coverage,0.1473
+faiss_clustering,test_ood,q2,long_range,Clustering.h:22-27,48,8625,rp,4,recall_check,0.20474
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,exact,0,coverage,0.12131
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,exact,0,recall_check,1.0
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,kmeans,16,coverage,0.11346
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,kmeans,16,recall_check,0.90972
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,pca,16,coverage,0.10594
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,pca,16,recall_check,0.87169
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,pca,4,coverage,0.08243
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,pca,4,recall_check,0.48848
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,random,0,coverage,0.10006
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,random,0,recall_check,0.09969
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,recency,0,coverage,0.0
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,recency,0,recall_check,0.31088
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,reference,0,attention_on_answer,0.0192
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,reference,0,top32_in_answer,0.05325
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,rp,16,coverage,0.12117
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,rp,16,recall_check,0.35449
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,rp,4,coverage,0.09303
+faiss_clustering,test_ood,q3,scattered,"Clustering.h:41-46; Clustering.cpp:170-187, 504",270,8625,rp,4,recall_check,0.20119
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,exact,0,coverage,0.10946
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,exact,0,recall_check,1.0
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,kmeans,16,coverage,0.11119
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,kmeans,16,recall_check,0.90042
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,pca,16,coverage,0.10854
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,pca,16,recall_check,0.87017
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,pca,4,coverage,0.08223
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,pca,4,recall_check,0.47131
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,random,0,coverage,0.1
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,random,0,recall_check,0.10005
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,recency,0,coverage,0.0
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,recency,0,recall_check,0.2896
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,reference,0,attention_on_answer,0.00651
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,reference,0,top32_in_answer,0.02186
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,rp,16,coverage,0.10902
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,rp,16,recall_check,0.35271
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,rp,4,coverage,0.12943
+faiss_clustering,test_ood,q4,cross_reference,Clustering.h:25-27; Clustering.cpp:474-493,156,8625,rp,4,recall_check,0.19815
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,exact,0,coverage,0.14512
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,exact,0,recall_check,1.0
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,kmeans,16,coverage,0.15058
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,kmeans,16,recall_check,0.92021
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,pca,16,coverage,0.17324
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,pca,16,recall_check,0.88208
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,pca,4,coverage,0.21916
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,pca,4,recall_check,0.54272
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,random,0,coverage,0.09958
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,random,0,recall_check,0.09901
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,recency,0,coverage,0.0
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,recency,0,recall_check,0.30557
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,reference,0,attention_on_answer,0.01128
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,reference,0,top32_in_answer,0.01489
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,rp,16,coverage,0.11205
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,rp,16,recall_check,0.37029
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,rp,4,coverage,0.11638
+faiss_clustering,test_ood,q5,long_range,Clustering.h:47-50,39,8625,rp,4,recall_check,0.20398
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,exact,0,coverage,0.24697
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,exact,0,recall_check,1.0
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,kmeans,16,coverage,0.28484
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,kmeans,16,recall_check,0.95107
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,pca,16,coverage,0.26696
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,pca,16,recall_check,0.87717
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,pca,4,coverage,0.28787
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,pca,4,recall_check,0.50491
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,random,0,coverage,0.09974
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,random,0,recall_check,0.09995
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,recency,0,coverage,1.0
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,recency,0,recall_check,0.48597
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,reference,0,attention_on_answer,0.00617
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,reference,0,top32_in_answer,0.02454
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,rp,16,coverage,0.14076
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,rp,16,recall_check,0.39995
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,rp,4,coverage,0.12935
+faiss_ivf,test_ood,q1,local,IndexIVF.cpp:1685-1700,134,20746,rp,4,recall_check,0.20528
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,exact,0,coverage,0.17394
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,exact,0,recall_check,1.0
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,kmeans,16,coverage,0.20173
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,kmeans,16,recall_check,0.94773
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,pca,16,coverage,0.19936
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,pca,16,recall_check,0.88385
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,pca,4,coverage,0.17658
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,pca,4,recall_check,0.47815
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,random,0,coverage,0.10034
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,random,0,recall_check,0.1004
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,recency,0,coverage,0.0
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,recency,0,recall_check,0.31478
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,reference,0,attention_on_answer,0.00825
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,reference,0,top32_in_answer,0.01413
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,rp,16,coverage,0.13116
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,rp,16,recall_check,0.42283
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,rp,4,coverage,0.08603
+faiss_ivf,test_ood,q2,long_range,IndexIVF.h:37-42,77,20746,rp,4,recall_check,0.20852
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,exact,0,coverage,0.13672
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,exact,0,recall_check,1.0
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,kmeans,16,coverage,0.11259
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,kmeans,16,recall_check,0.94704
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,pca,16,coverage,0.11734
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,pca,16,recall_check,0.87958
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,pca,4,coverage,0.08546
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,pca,4,recall_check,0.46967
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,random,0,coverage,0.09984
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,random,0,recall_check,0.1002
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,recency,0,coverage,0.0
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,recency,0,recall_check,0.3405
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,reference,0,attention_on_answer,0.00207
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,reference,0,top32_in_answer,0.00453
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,rp,16,coverage,0.10725
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,rp,16,recall_check,0.40386
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,rp,4,coverage,0.10241
+faiss_ivf,test_ood,q3,scattered,"IndexIVF.h:97, 147; IndexIVF.cpp:448-450",65,20746,rp,4,recall_check,0.20742
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,exact,0,coverage,0.09214
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,exact,0,recall_check,1.0
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,kmeans,16,coverage,0.08648
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,kmeans,16,recall_check,0.94635
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,pca,16,coverage,0.08074
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,pca,16,recall_check,0.88709
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,pca,4,coverage,0.05175
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,pca,4,recall_check,0.47971
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,random,0,coverage,0.09991
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,random,0,recall_check,0.09969
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,recency,0,coverage,0.0
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,recency,0,recall_check,0.34783
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,reference,0,attention_on_answer,0.006
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,reference,0,top32_in_answer,0.0131
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,rp,16,coverage,0.09371
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,rp,16,recall_check,0.40997
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,rp,4,coverage,0.09656
+faiss_ivf,test_ood,q4,cross_reference,IndexIVF.h:30-35; IndexIVF.cpp:433-470,398,20746,rp,4,recall_check,0.20546
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,exact,0,coverage,0.13911
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,exact,0,recall_check,1.0
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,kmeans,16,coverage,0.14437
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,kmeans,16,recall_check,0.94951
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,pca,16,coverage,0.11766
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,pca,16,recall_check,0.88933
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,pca,4,coverage,0.18194
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,pca,4,recall_check,0.48348
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,random,0,coverage,0.10021
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,random,0,recall_check,0.09973
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,recency,0,coverage,0.0
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,recency,0,recall_check,0.36636
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,reference,0,attention_on_answer,0.00188
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,reference,0,top32_in_answer,0.00281
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,rp,16,coverage,0.14133
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,rp,16,recall_check,0.41276
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,rp,4,coverage,0.1359
+faiss_ivf,test_ood,q5,long_range,IndexIVF.h:259-262,28,20746,rp,4,recall_check,0.2088
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,exact,0,coverage,0.48534
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,exact,0,recall_check,1.0
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,kmeans,16,coverage,0.58083
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,kmeans,16,recall_check,0.93212
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,pca,16,coverage,0.39054
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,pca,16,recall_check,0.90305
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,pca,4,coverage,0.37189
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,pca,4,recall_check,0.57709
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,random,0,coverage,0.09988
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,random,0,recall_check,0.10042
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,recency,0,coverage,1.0
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,recency,0,recall_check,0.5959
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,reference,0,attention_on_answer,0.09034
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,reference,0,top32_in_answer,0.47955
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,rp,16,coverage,0.18261
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,rp,16,recall_check,0.38095
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,rp,4,coverage,0.17885
+lmcache_eviction,test,q1,local,eviction_policy/noop.py:1-55,335,9649,rp,4,recall_check,0.22847
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,exact,0,coverage,0.13451
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,exact,0,recall_check,1.0
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,kmeans,16,coverage,0.13951
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,kmeans,16,recall_check,0.91784
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,pca,16,coverage,0.13651
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,pca,16,recall_check,0.87611
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,pca,4,coverage,0.17978
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,pca,4,recall_check,0.52743
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,random,0,coverage,0.09959
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,random,0,recall_check,0.09977
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,recency,0,coverage,0.0
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,recency,0,recall_check,0.39906
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,reference,0,attention_on_answer,0.02738
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,reference,0,top32_in_answer,0.03421
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,rp,16,coverage,0.10494
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,rp,16,recall_check,0.37874
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,rp,4,coverage,0.10698
+lmcache_eviction,test,q2,long_range,eviction.py:31-45,128,9649,rp,4,recall_check,0.22765
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,exact,0,coverage,0.2961
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,exact,0,recall_check,1.0
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,kmeans,16,coverage,0.29771
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,kmeans,16,recall_check,0.93272
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,pca,16,coverage,0.2895
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,pca,16,recall_check,0.90385
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,pca,4,coverage,0.24993
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,pca,4,recall_check,0.59889
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,random,0,coverage,0.10006
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,random,0,recall_check,0.1
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,recency,0,coverage,0.18965
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,recency,0,recall_check,0.37844
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,reference,0,attention_on_answer,0.01181
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,reference,0,top32_in_answer,0.04022
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,rp,16,coverage,0.16813
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,rp,16,recall_check,0.39785
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,rp,4,coverage,0.12829
+lmcache_eviction,test,q3,scattered,"eviction_policy/arc.py:18, fifo.py:11, isolated_lru.py:36, lru.py:20, noop.py:22",58,9649,rp,4,recall_check,0.21763
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,exact,0,coverage,0.14762
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,exact,0,recall_check,1.0
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,kmeans,16,coverage,0.1559
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,kmeans,16,recall_check,0.92303
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,pca,16,coverage,0.13389
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,pca,16,recall_check,0.88747
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,pca,4,coverage,0.14112
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,pca,4,recall_check,0.52924
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,random,0,coverage,0.09987
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,random,0,recall_check,0.09958
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,recency,0,coverage,0.0
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,recency,0,recall_check,0.39352
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,reference,0,attention_on_answer,0.01524
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,reference,0,top32_in_answer,0.04165
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,rp,16,coverage,0.12779
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,rp,16,recall_check,0.38373
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,rp,4,coverage,0.12619
+lmcache_eviction,test,q4,cross_reference,eviction_policy/fifo.py:11-26; eviction_policy/lru.py:94-106,254,9649,rp,4,recall_check,0.22364
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,exact,0,coverage,0.10136
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,exact,0,recall_check,1.0
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,kmeans,16,coverage,0.09197
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,kmeans,16,recall_check,0.91732
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,pca,16,coverage,0.09832
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,pca,16,recall_check,0.88923
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,pca,4,coverage,0.112
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,pca,4,recall_check,0.54374
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,random,0,coverage,0.10008
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,random,0,recall_check,0.09948
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,recency,0,coverage,0.0
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,recency,0,recall_check,0.44706
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,reference,0,attention_on_answer,0.01338
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,reference,0,top32_in_answer,0.01963
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,rp,16,coverage,0.11353
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,rp,16,recall_check,0.36977
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,rp,4,coverage,0.11499
+lmcache_eviction,test,q5,long_range,eviction.py:135-150,164,9649,rp,4,recall_check,0.23931
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,exact,0,coverage,0.26474
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,exact,0,recall_check,1.0
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,kmeans,16,coverage,0.30353
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,kmeans,16,recall_check,0.95319
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,pca,16,coverage,0.29255
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,pca,16,recall_check,0.90178
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,pca,4,coverage,0.30362
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,pca,4,recall_check,0.51493
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,random,0,coverage,0.10033
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,random,0,recall_check,0.10012
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,recency,0,coverage,1.0
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,recency,0,recall_check,0.46332
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,reference,0,attention_on_answer,0.02262
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,reference,0,top32_in_answer,0.04023
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,rp,16,coverage,0.16436
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,rp,16,recall_check,0.41943
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,rp,4,coverage,0.14008
+lmcache_l1_manager,test,q1,local,api.py:884-896,100,20654,rp,4,recall_check,0.23149
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,exact,0,coverage,0.20216
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,exact,0,recall_check,1.0
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,kmeans,16,coverage,0.22159
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,kmeans,16,recall_check,0.93707
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,pca,16,coverage,0.19925
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,pca,16,recall_check,0.86303
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,pca,4,coverage,0.1531
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,pca,4,recall_check,0.4398
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,random,0,coverage,0.10007
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,random,0,recall_check,0.10048
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,recency,0,coverage,0.0
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,recency,0,recall_check,0.29326
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,reference,0,attention_on_answer,0.01662
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,reference,0,top32_in_answer,0.04868
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,rp,16,coverage,0.12358
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,rp,16,recall_check,0.40151
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,rp,4,coverage,0.12114
+lmcache_l1_manager,test,q2,long_range,"l1_manager/base.py:41, 53-76",177,20654,rp,4,recall_check,0.23147
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,exact,0,coverage,0.07135
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,exact,0,recall_check,1.0
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,kmeans,16,coverage,0.06336
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,kmeans,16,recall_check,0.93923
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,pca,16,coverage,0.06846
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,pca,16,recall_check,0.87991
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,pca,4,coverage,0.06945
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,pca,4,recall_check,0.45206
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,random,0,coverage,0.10001
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,random,0,recall_check,0.10038
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,recency,0,coverage,0.0
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,recency,0,recall_check,0.29088
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,reference,0,attention_on_answer,0.01642
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,reference,0,top32_in_answer,0.03687
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,rp,16,coverage,0.07799
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,rp,16,recall_check,0.40424
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,rp,4,coverage,0.08006
+lmcache_l1_manager,test,q3,scattered,"l1_manager/base.py:94, 506-608, 410-482",1411,20654,rp,4,recall_check,0.22424
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,exact,0,coverage,0.10661
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,exact,0,recall_check,1.0
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,kmeans,16,coverage,0.10926
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,kmeans,16,recall_check,0.93855
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,pca,16,coverage,0.10676
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,pca,16,recall_check,0.87939
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,pca,4,coverage,0.10461
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,pca,4,recall_check,0.45732
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,random,0,coverage,0.09989
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,random,0,recall_check,0.10075
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,recency,0,coverage,0.0
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,recency,0,recall_check,0.31017
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,reference,0,attention_on_answer,0.0193
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,reference,0,top32_in_answer,0.02654
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,rp,16,coverage,0.09212
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,rp,16,recall_check,0.4008
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,rp,4,coverage,0.10129
+lmcache_l1_manager,test,q4,cross_reference,"l1_manager/base.py:80-104, 999-1022",389,20654,rp,4,recall_check,0.21714
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,exact,0,coverage,0.12262
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,exact,0,recall_check,1.0
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,kmeans,16,coverage,0.13407
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,kmeans,16,recall_check,0.93893
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,pca,16,coverage,0.13413
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,pca,16,recall_check,0.88056
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,pca,4,coverage,0.14255
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,pca,4,recall_check,0.44859
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,random,0,coverage,0.09988
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,random,0,recall_check,0.09993
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,recency,0,coverage,0.0
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,recency,0,recall_check,0.27046
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,reference,0,attention_on_answer,0.00355
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,reference,0,top32_in_answer,0.00724
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,rp,16,coverage,0.08242
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,rp,16,recall_check,0.40235
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,rp,4,coverage,0.06367
+lmcache_l1_manager,test,q5,long_range,l1_manager/base.py:97-104,80,20654,rp,4,recall_check,0.21873
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,exact,0,coverage,0.76637
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,exact,0,recall_check,1.0
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,kmeans,16,coverage,0.85116
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,kmeans,16,recall_check,0.95203
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,pca,16,coverage,0.63686
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,pca,16,recall_check,0.92624
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,pca,4,coverage,0.42099
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,pca,4,recall_check,0.55727
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,random,0,coverage,0.10048
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,random,0,recall_check,0.10012
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,recency,0,coverage,1.0
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,recency,0,recall_check,0.52933
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,reference,0,attention_on_answer,0.06485
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,reference,0,top32_in_answer,0.35094
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,rp,16,coverage,0.28885
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,rp,16,recall_check,0.43254
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,rp,4,coverage,0.16911
+lmcache_l2_storage,test,q1,local,fs_l2_adapter.py:907-915,78,12201,rp,4,recall_check,0.22098
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,exact,0,coverage,0.19058
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,exact,0,recall_check,1.0
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,kmeans,16,coverage,0.22152
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,kmeans,16,recall_check,0.93125
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,pca,16,coverage,0.21509
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,pca,16,recall_check,0.8869
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,pca,4,coverage,0.18641
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,pca,4,recall_check,0.47677
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,random,0,coverage,0.10006
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,random,0,recall_check,0.1001
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,recency,0,coverage,0.0
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,recency,0,recall_check,0.33527
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,reference,0,attention_on_answer,0.02151
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,reference,0,top32_in_answer,0.03574
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,rp,16,coverage,0.12383
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,rp,16,recall_check,0.40987
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,rp,4,coverage,0.09617
+lmcache_l2_storage,test,q2,long_range,base.py:73-82,108,12201,rp,4,recall_check,0.21304
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,exact,0,coverage,0.09725
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,exact,0,recall_check,1.0
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,kmeans,16,coverage,0.10035
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,kmeans,16,recall_check,0.93153
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,pca,16,coverage,0.08817
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,pca,16,recall_check,0.88678
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,pca,4,coverage,0.10021
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,pca,4,recall_check,0.48554
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,random,0,coverage,0.09995
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,random,0,recall_check,0.10012
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,recency,0,coverage,0.0
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,recency,0,recall_check,0.37014
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,reference,0,attention_on_answer,0.01429
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,reference,0,top32_in_answer,0.03055
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,rp,16,coverage,0.09424
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,rp,16,recall_check,0.39836
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,rp,4,coverage,0.12137
+lmcache_l2_storage,test,q3,scattered,base.py:162-200; fs_l2_adapter.py:326-334,301,12201,rp,4,recall_check,0.209
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,exact,0,coverage,0.17031
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,exact,0,recall_check,1.0
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,kmeans,16,coverage,0.18404
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,kmeans,16,recall_check,0.93527
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,pca,16,coverage,0.18112
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,pca,16,recall_check,0.89716
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,pca,4,coverage,0.19256
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,pca,4,recall_check,0.47915
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,random,0,coverage,0.10006
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,random,0,recall_check,0.09966
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,recency,0,coverage,0.0
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,recency,0,recall_check,0.39422
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,reference,0,attention_on_answer,0.03708
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,reference,0,top32_in_answer,0.10636
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,rp,16,coverage,0.11906
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,rp,16,recall_check,0.39129
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,rp,4,coverage,0.10766
+lmcache_l2_storage,test,q4,cross_reference,"fs_l2_adapter.py:533-569, 649-700",745,12201,rp,4,recall_check,0.21846
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,exact,0,coverage,0.21164
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,exact,0,recall_check,1.0
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,kmeans,16,coverage,0.24699
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,kmeans,16,recall_check,0.93695
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,pca,16,coverage,0.22376
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,pca,16,recall_check,0.89408
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,pca,4,coverage,0.21171
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,pca,4,recall_check,0.5012
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,random,0,coverage,0.09987
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,random,0,recall_check,0.10044
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,recency,0,coverage,0.0
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,recency,0,recall_check,0.34441
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,reference,0,attention_on_answer,0.03024
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,reference,0,top32_in_answer,0.07516
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,rp,16,coverage,0.13275
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,rp,16,recall_check,0.4081
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,rp,4,coverage,0.10573
+lmcache_l2_storage,test,q5,long_range,base.py:42-71,288,12201,rp,4,recall_check,0.20814
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,exact,0,coverage,0.32154
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,exact,0,recall_check,1.0
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,kmeans,16,coverage,0.38213
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,kmeans,16,recall_check,0.93292
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,pca,16,coverage,0.30258
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,pca,16,recall_check,0.89941
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,pca,4,coverage,0.32399
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,pca,4,recall_check,0.52831
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,random,0,coverage,0.10007
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,random,0,recall_check,0.09969
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,recency,0,coverage,1.0
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,recency,0,recall_check,0.50235
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,reference,0,attention_on_answer,0.02124
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,reference,0,top32_in_answer,0.06806
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,rp,16,coverage,0.15566
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,rp,16,recall_check,0.36746
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,rp,4,coverage,0.15393
+lmcache_memory,test,q1,local,memory_management.py:1392-1413,184,11321,rp,4,recall_check,0.2346
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,exact,0,coverage,0.08861
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,exact,0,recall_check,1.0
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,kmeans,16,coverage,0.06401
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,kmeans,16,recall_check,0.9287
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,pca,16,coverage,0.04899
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,pca,16,recall_check,0.89469
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,pca,4,coverage,0.03847
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,pca,4,recall_check,0.5095
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,random,0,coverage,0.09945
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,random,0,recall_check,0.09928
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,recency,0,coverage,0.0
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,recency,0,recall_check,0.46979
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,reference,0,attention_on_answer,0.00163
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,reference,0,top32_in_answer,0.00287
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,rp,16,coverage,0.08698
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,rp,16,recall_check,0.36408
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,rp,4,coverage,0.08915
+lmcache_memory,test,q2,long_range,memory_management.py:80-88,54,11321,rp,4,recall_check,0.22881
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,exact,0,coverage,0.13997
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,exact,0,recall_check,1.0
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,kmeans,16,coverage,0.13767
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,kmeans,16,recall_check,0.92112
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,pca,16,coverage,0.11958
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,pca,16,recall_check,0.87162
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,pca,4,coverage,0.09449
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,pca,4,recall_check,0.44948
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,random,0,coverage,0.10016
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,random,0,recall_check,0.09979
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,recency,0,coverage,0.0
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,recency,0,recall_check,0.33387
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,reference,0,attention_on_answer,0.01409
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,reference,0,top32_in_answer,0.03002
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,rp,16,coverage,0.11027
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,rp,16,recall_check,0.35929
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,rp,4,coverage,0.10234
+lmcache_memory,test,q3,scattered,"memory_management.py:543-549, 680-686, 811-812, 1061-1063",172,11321,rp,4,recall_check,0.21238
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,exact,0,coverage,0.24389
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,exact,0,recall_check,1.0
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,kmeans,16,coverage,0.27933
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,kmeans,16,recall_check,0.93305
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,pca,16,coverage,0.26886
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,pca,16,recall_check,0.88883
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,pca,4,coverage,0.25471
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,pca,4,recall_check,0.48193
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,random,0,coverage,0.10002
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,random,0,recall_check,0.09924
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,recency,0,coverage,0.60811
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,recency,0,recall_check,0.41925
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,reference,0,attention_on_answer,0.02546
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,reference,0,top32_in_answer,0.06989
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,rp,16,coverage,0.13662
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,rp,16,recall_check,0.37882
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,rp,4,coverage,0.12416
+lmcache_memory,test,q4,cross_reference,"memory_management.py:1128, 1167-1178, 1415-1431",222,11321,rp,4,recall_check,0.21809
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,exact,0,coverage,0.12955
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,exact,0,recall_check,1.0
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,kmeans,16,coverage,0.13006
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,kmeans,16,recall_check,0.91922
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,pca,16,coverage,0.12178
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,pca,16,recall_check,0.86458
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,pca,4,coverage,0.06394
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,pca,4,recall_check,0.44251
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,random,0,coverage,0.09977
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,random,0,recall_check,0.09992
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,recency,0,coverage,0.0
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,recency,0,recall_check,0.37158
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,reference,0,attention_on_answer,0.0036
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,reference,0,top32_in_answer,0.01716
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,rp,16,coverage,0.11741
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,rp,16,recall_check,0.35633
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,rp,4,coverage,0.09569
+lmcache_memory,test,q5,long_range,memory_management.py:418-437,142,11321,rp,4,recall_check,0.21483
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,exact,0,coverage,0.38058
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,exact,0,recall_check,1.0
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,kmeans,16,coverage,0.45164
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,kmeans,16,recall_check,0.95306
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,pca,16,coverage,0.34008
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,pca,16,recall_check,0.89632
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,pca,4,coverage,0.31584
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,pca,4,recall_check,0.53409
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,random,0,coverage,0.09991
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,random,0,recall_check,0.10011
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,recency,0,coverage,1.0
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,recency,0,recall_check,0.46783
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,reference,0,attention_on_answer,0.0096
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,reference,0,top32_in_answer,0.03776
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,rp,16,coverage,0.19252
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,rp,16,recall_check,0.44646
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,rp,4,coverage,0.12712
+sglang_prefix_alloc,dev,q1,local,allocation.py:887-891,55,17351,rp,4,recall_check,0.21581
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,exact,0,coverage,0.2041
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,exact,0,recall_check,1.0
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,kmeans,16,coverage,0.21704
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,kmeans,16,recall_check,0.9374
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,pca,16,coverage,0.16243
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,pca,16,recall_check,0.86916
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,pca,4,coverage,0.10177
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,pca,4,recall_check,0.42275
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,random,0,coverage,0.09949
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,random,0,recall_check,0.09994
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,recency,0,coverage,0.0
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,recency,0,recall_check,0.31827
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,reference,0,attention_on_answer,0.00792
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,reference,0,top32_in_answer,0.01392
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,rp,16,coverage,0.14226
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,rp,16,recall_check,0.44045
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,rp,4,coverage,0.11345
+sglang_prefix_alloc,dev,q2,long_range,base_prefix_cache.py:54-63,33,17351,rp,4,recall_check,0.23374
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,exact,0,coverage,0.12982
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,exact,0,recall_check,1.0
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,kmeans,16,coverage,0.12537
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,kmeans,16,recall_check,0.94888
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,pca,16,coverage,0.18317
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,pca,16,recall_check,0.89434
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,pca,4,coverage,0.17722
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,pca,4,recall_check,0.51597
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,random,0,coverage,0.09891
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,random,0,recall_check,0.09986
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,recency,0,coverage,0.0
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,recency,0,recall_check,0.46844
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,reference,0,attention_on_answer,0.00034
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,reference,0,top32_in_answer,0.00122
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,rp,16,coverage,0.08759
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,rp,16,recall_check,0.44826
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,rp,4,coverage,0.1089
+sglang_prefix_alloc,dev,q3,scattered,"allocation.py:240, 278, 360, 764",22,17351,rp,4,recall_check,0.2192
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,exact,0,coverage,0.20674
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,exact,0,recall_check,1.0
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,kmeans,16,coverage,0.22047
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,kmeans,16,recall_check,0.94031
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,pca,16,coverage,0.15082
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,pca,16,recall_check,0.88487
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,pca,4,coverage,0.13731
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,pca,4,recall_check,0.45571
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,random,0,coverage,0.09993
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,random,0,recall_check,0.10012
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,recency,0,coverage,0.0
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,recency,0,recall_check,0.35536
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,reference,0,attention_on_answer,0.00834
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,reference,0,top32_in_answer,0.01792
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,rp,16,coverage,0.11732
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,rp,16,recall_check,0.43053
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,rp,4,coverage,0.12045
+sglang_prefix_alloc,dev,q4,cross_reference,allocation.py:218-231,102,17351,rp,4,recall_check,0.22459
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,exact,0,coverage,0.22631
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,exact,0,recall_check,1.0
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,kmeans,16,coverage,0.23839
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,kmeans,16,recall_check,0.93933
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,pca,16,coverage,0.18516
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,pca,16,recall_check,0.87661
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,pca,4,coverage,0.09509
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,pca,4,recall_check,0.45415
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,random,0,coverage,0.10004
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,random,0,recall_check,0.10005
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,recency,0,coverage,0.0
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,recency,0,recall_check,0.33181
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,reference,0,attention_on_answer,0.01093
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,reference,0,top32_in_answer,0.02413
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,rp,16,coverage,0.13434
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,rp,16,recall_check,0.43862
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,rp,4,coverage,0.14118
+sglang_prefix_alloc,dev,q5,long_range,base_prefix_cache.py:211-218,75,17351,rp,4,recall_check,0.22783
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,exact,0,coverage,0.31533
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,exact,0,recall_check,1.0
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,kmeans,16,coverage,0.38233
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,kmeans,16,recall_check,0.90525
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,pca,16,coverage,0.34483
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,pca,16,recall_check,0.87769
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,pca,4,coverage,0.39253
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,pca,4,recall_check,0.52889
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,random,0,coverage,0.10011
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,random,0,recall_check,0.10023
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,recency,0,coverage,1.0
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,recency,0,recall_check,0.48852
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,reference,0,attention_on_answer,0.02583
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,reference,0,top32_in_answer,0.08517
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,rp,16,coverage,0.18036
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,rp,16,recall_check,0.37482
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,rp,4,coverage,0.18388
+sglang_radix_cache,dev,q1,local,radix_cache.py:880-894,110,7693,rp,4,recall_check,0.23974
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,exact,0,coverage,0.18167
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,exact,0,recall_check,1.0
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,kmeans,16,coverage,0.20139
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,kmeans,16,recall_check,0.89419
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,pca,16,coverage,0.15755
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,pca,16,recall_check,0.85733
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,pca,4,coverage,0.13154
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,pca,4,recall_check,0.47847
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,random,0,coverage,0.10012
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,random,0,recall_check,0.09969
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,recency,0,coverage,0.0
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,recency,0,recall_check,0.27083
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,reference,0,attention_on_answer,0.00579
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,reference,0,top32_in_answer,0.01946
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,rp,16,coverage,0.16367
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,rp,16,recall_check,0.36335
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,rp,4,coverage,0.11072
+sglang_radix_cache,dev,q2,long_range,radix_cache.py:106-109,53,7693,rp,4,recall_check,0.21998
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,exact,0,coverage,0.14234
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,exact,0,recall_check,1.0
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,kmeans,16,coverage,0.13294
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,kmeans,16,recall_check,0.89968
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,pca,16,coverage,0.1526
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,pca,16,recall_check,0.87391
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,pca,4,coverage,0.17216
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,pca,4,recall_check,0.51937
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,random,0,coverage,0.09969
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,random,0,recall_check,0.09956
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,recency,0,coverage,0.39655
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,recency,0,recall_check,0.43524
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,reference,0,attention_on_answer,0.00577
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,reference,0,top32_in_answer,0.01246
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,rp,16,coverage,0.10426
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,rp,16,recall_check,0.37125
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,rp,4,coverage,0.08102
+sglang_radix_cache,dev,q3,scattered,"radix_cache.py:436, 679, 696, 844, 875",58,7693,rp,4,recall_check,0.23319
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,exact,0,coverage,0.17862
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,exact,0,recall_check,1.0
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,kmeans,16,coverage,0.19618
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,kmeans,16,recall_check,0.88673
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,pca,16,coverage,0.16332
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,pca,16,recall_check,0.85607
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,pca,4,coverage,0.16553
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,pca,4,recall_check,0.47528
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,random,0,coverage,0.09993
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,random,0,recall_check,0.09971
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,recency,0,coverage,0.26074
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,recency,0,recall_check,0.36487
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,reference,0,attention_on_answer,0.01585
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,reference,0,top32_in_answer,0.08564
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,rp,16,coverage,0.12403
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,rp,16,recall_check,0.35037
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,rp,4,coverage,0.11737
+sglang_radix_cache,dev,q4,cross_reference,"radix_cache.py:642-670, 870-878",349,7693,rp,4,recall_check,0.2247
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,exact,0,coverage,0.11225
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,exact,0,recall_check,1.0
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,kmeans,16,coverage,0.10794
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,kmeans,16,recall_check,0.88794
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,pca,16,coverage,0.08039
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,pca,16,recall_check,0.85657
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,pca,4,coverage,0.04375
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,pca,4,recall_check,0.47191
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,random,0,coverage,0.10007
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,random,0,recall_check,0.10028
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,recency,0,coverage,0.0
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,recency,0,recall_check,0.31996
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,reference,0,attention_on_answer,0.0119
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,reference,0,top32_in_answer,0.03503
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,rp,16,coverage,0.0899
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,rp,16,recall_check,0.36758
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,rp,4,coverage,0.11165
+sglang_radix_cache,dev,q5,long_range,radix_cache.py:330-358,225,7693,rp,4,recall_check,0.22473
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,exact,0,coverage,0.25913
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,exact,0,recall_check,1.0
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,kmeans,16,coverage,0.29656
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,kmeans,16,recall_check,0.96352
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,pca,16,coverage,0.31625
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,pca,16,recall_check,0.91623
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,pca,4,coverage,0.38128
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,pca,4,recall_check,0.58878
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,random,0,coverage,0.0999
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,random,0,recall_check,0.09962
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,recency,0,coverage,1.0
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,recency,0,recall_check,0.5552
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,reference,0,attention_on_answer,0.02908
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,reference,0,top32_in_answer,0.05059
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,rp,16,coverage,0.16834
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,rp,16,recall_check,0.44095
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,rp,4,coverage,0.11267
+vllm_block_pool,dev,q1,local,kv_cache_utils.py:1146-1173,242,19892,rp,4,recall_check,0.21571
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,exact,0,coverage,0.32744
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,exact,0,recall_check,1.0
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,kmeans,16,coverage,0.39099
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,kmeans,16,recall_check,0.9504
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,pca,16,coverage,0.34533
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,pca,16,recall_check,0.89005
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,pca,4,coverage,0.21093
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,pca,4,recall_check,0.48365
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,random,0,coverage,0.09949
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,random,0,recall_check,0.10014
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,recency,0,coverage,0.0
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,recency,0,recall_check,0.33154
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,reference,0,attention_on_answer,0.00911
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,reference,0,top32_in_answer,0.03114
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,rp,16,coverage,0.19045
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,rp,16,recall_check,0.42667
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,rp,4,coverage,0.09997
+vllm_block_pool,dev,q2,long_range,block_pool.py:107-114,81,19892,rp,4,recall_check,0.2175
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,exact,0,coverage,0.07847
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,exact,0,recall_check,1.0
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,kmeans,16,coverage,0.07251
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,kmeans,16,recall_check,0.94323
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,pca,16,coverage,0.0983
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,pca,16,recall_check,0.87578
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,pca,4,coverage,0.09852
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,pca,4,recall_check,0.46906
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,random,0,coverage,0.09989
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,random,0,recall_check,0.09949
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,recency,0,coverage,0.0
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,recency,0,recall_check,0.36174
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,reference,0,attention_on_answer,0.01371
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,reference,0,top32_in_answer,0.02494
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,rp,16,coverage,0.09464
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,rp,16,recall_check,0.40982
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,rp,4,coverage,0.09519
+vllm_block_pool,dev,q3,scattered,"block_pool.py:702-744, 809-828, 833-875",905,19892,rp,4,recall_check,0.2155
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,exact,0,coverage,0.07038
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,exact,0,recall_check,1.0
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,kmeans,16,coverage,0.06458
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,kmeans,16,recall_check,0.95262
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,pca,16,coverage,0.09489
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,pca,16,recall_check,0.895
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,pca,4,coverage,0.10829
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,pca,4,recall_check,0.50264
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,random,0,coverage,0.09978
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,random,0,recall_check,0.0996
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,recency,0,coverage,0.0
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,recency,0,recall_check,0.35814
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,reference,0,attention_on_answer,0.00619
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,reference,0,top32_in_answer,0.00942
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,rp,16,coverage,0.08291
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,rp,16,recall_check,0.40655
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,rp,4,coverage,0.09257
+vllm_block_pool,dev,q4,cross_reference,block_pool.py:809-828; kv_cache_utils.py:248-262,371,19892,rp,4,recall_check,0.20792
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,exact,0,coverage,0.08972
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,exact,0,recall_check,1.0
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,kmeans,16,coverage,0.0928
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,kmeans,16,recall_check,0.94659
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,pca,16,coverage,0.11438
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,pca,16,recall_check,0.87866
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,pca,4,coverage,0.11663
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,pca,4,recall_check,0.47216
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,random,0,coverage,0.10013
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,random,0,recall_check,0.09963
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,recency,0,coverage,0.0
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,recency,0,recall_check,0.35528
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,reference,0,attention_on_answer,0.01326
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,reference,0,top32_in_answer,0.02116
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,rp,16,coverage,0.09243
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,rp,16,recall_check,0.40815
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,rp,4,coverage,0.10774
+vllm_block_pool,dev,q5,long_range,block_pool.py:833-875,431,19892,rp,4,recall_check,0.21524
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,exact,0,coverage,0.71401
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,exact,0,recall_check,1.0
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,kmeans,16,coverage,0.77725
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,kmeans,16,recall_check,0.92943
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,pca,16,coverage,0.49015
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,pca,16,recall_check,0.90256
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,pca,4,coverage,0.34564
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,pca,4,recall_check,0.56116
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,random,0,coverage,0.09949
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,random,0,recall_check,0.10036
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,recency,0,coverage,1.0
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,recency,0,recall_check,0.58868
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,reference,0,attention_on_answer,0.06425
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,reference,0,top32_in_answer,0.28757
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,rp,16,coverage,0.30248
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,rp,16,recall_check,0.42918
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,rp,4,coverage,0.19025
+vllm_kv_cache_manager,dev,q1,local,kv_cache_manager.py:1033-1035,49,9196,rp,4,recall_check,0.22441
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,exact,0,coverage,0.17448
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,exact,0,recall_check,1.0
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,kmeans,16,coverage,0.17739
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,kmeans,16,recall_check,0.90267
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,pca,16,coverage,0.14861
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,pca,16,recall_check,0.86769
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,pca,4,coverage,0.09121
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,pca,4,recall_check,0.49366
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,random,0,coverage,0.09994
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,random,0,recall_check,0.1004
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,recency,0,coverage,0.0
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,recency,0,recall_check,0.37262
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,reference,0,attention_on_answer,0.0075
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,reference,0,top32_in_answer,0.02037
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,rp,16,coverage,0.10889
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,rp,16,recall_check,0.41009
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,rp,4,coverage,0.1088
+vllm_kv_cache_manager,dev,q2,long_range,kv_cache_manager.py:215-219,67,9196,rp,4,recall_check,0.20832
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,exact,0,coverage,0.08977
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,exact,0,recall_check,1.0
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,kmeans,16,coverage,0.08254
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,kmeans,16,recall_check,0.9127
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,pca,16,coverage,0.07505
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,pca,16,recall_check,0.88473
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,pca,4,coverage,0.05249
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,pca,4,recall_check,0.51724
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,random,0,coverage,0.09984
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,random,0,recall_check,0.09995
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,recency,0,coverage,0.0
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,recency,0,recall_check,0.36953
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,reference,0,attention_on_answer,0.00259
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,reference,0,top32_in_answer,0.00706
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,rp,16,coverage,0.08794
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,rp,16,recall_check,0.41722
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,rp,4,coverage,0.10409
+vllm_kv_cache_manager,dev,q3,scattered,"kv_cache_manager.py:343, 410, 554, 660, 874",77,9196,rp,4,recall_check,0.21686
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,exact,0,coverage,0.12745
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,exact,0,recall_check,1.0
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,kmeans,16,coverage,0.12663
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,kmeans,16,recall_check,0.91239
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,pca,16,coverage,0.1102
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,pca,16,recall_check,0.87549
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,pca,4,coverage,0.07512
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,pca,4,recall_check,0.4897
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,random,0,coverage,0.10006
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,random,0,recall_check,0.10002
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,recency,0,coverage,0.0
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,recency,0,recall_check,0.41257
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,reference,0,attention_on_answer,0.01699
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,reference,0,top32_in_answer,0.03792
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,rp,16,coverage,0.11143
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,rp,16,recall_check,0.40674
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,rp,4,coverage,0.12609
+vllm_kv_cache_manager,dev,q4,cross_reference,"kv_cache_manager.py:219, 570-577, 600, 640-658",266,9196,rp,4,recall_check,0.2179
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,exact,0,coverage,0.17944
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,exact,0,recall_check,1.0
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,kmeans,16,coverage,0.19948
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,kmeans,16,recall_check,0.91342
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,pca,16,coverage,0.19568
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,pca,16,recall_check,0.86899
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,pca,4,coverage,0.14839
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,pca,4,recall_check,0.508
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,random,0,coverage,0.09995
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,random,0,recall_check,0.10055
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,recency,0,coverage,0.0
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,recency,0,recall_check,0.39311
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,reference,0,attention_on_answer,0.02575
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,reference,0,top32_in_answer,0.05849
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,rp,16,coverage,0.10387
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,rp,16,recall_check,0.4168
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,rp,4,coverage,0.06934
+vllm_kv_cache_manager,dev,q5,long_range,kv_cache_manager.py:42-56,159,9196,rp,4,recall_check,0.19461

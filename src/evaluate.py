@@ -74,11 +74,14 @@ def load_context(cid):
     return meta, keys, qs
 
 
-def eval_group(K, Q, logits_suf, row_qid, n_qids, d, gen):
+def eval_group(K, Q, logits_suf, row_qid, n_qids, d, gen, on_select=None):
     """Evaluate all methods for one (layer, kv_head), fitting each index once.
 
     Q: [rows, d] queries from all questions; logits_suf: [rows, M] suffix logits
     (-inf where not visible); row_qid: [rows] question index. Yields per-question dicts.
+    on_select(method, param, order, info), if given, receives each method's ranked
+    candidate positions (order[:, :b] is the selection at budget b) and
+    info = {"n", "p_cand", "topk"}; used by answer_location.py.
     """
     scale = 1.0 / math.sqrt(d)
     Kc = K[SINKS:]                                  # candidate keys [n, d]
@@ -95,6 +98,8 @@ def eval_group(K, Q, logits_suf, row_qid, n_qids, d, gen):
 
     def evaluate(method, param, scores, cost_fn):
         order = scores.topk(max_b, dim=1).indices    # sorted best-first, so prefixes give smaller budgets
+        if on_select is not None:
+            on_select(method, param, order, {"n": n, "p_cand": p_cand, "topk": topk})
         for frac in BUDGETS:
             b = max(1, int(frac * n))
             sel = torch.zeros_like(p_cand, dtype=torch.bool).scatter_(1, order[:, :b], True)
@@ -132,6 +137,27 @@ def eval_group(K, Q, logits_suf, row_qid, n_qids, d, gen):
         yield from evaluate("kmeans", cs, scores, lambda b, c=c: (c + b) / n)
 
 
+def group_inputs(keys, qs, l, g, group):
+    """Seeded generator, context keys and all questions' queries for one (layer, kv_head)."""
+    _, _, n_ctx, d = keys.shape
+    gen = torch.Generator().manual_seed(SEED + 1000 * l + g)
+    K = torch.from_numpy(np.asarray(keys[l, g], dtype=np.float32)).to(DEV)
+    heads = list(range(g * group, (g + 1) * group))
+    Qs, sufs, qids = [], [], []
+    for i, q in enumerate(qs):
+        Q = torch.from_numpy(q["queries"][l, heads].astype(np.float32)).reshape(-1, d).to(DEV)
+        Ks = torch.from_numpy(q["suffix_keys"][l, g].astype(np.float32)).to(DEV)
+        pos = torch.from_numpy(q["pos"]).to(DEV).repeat(group)          # head-major rows
+        lg = (Q @ Ks.T) / math.sqrt(d)
+        visible = (n_ctx + torch.arange(Ks.shape[0], device=DEV)).unsqueeze(0) <= pos.unsqueeze(1)
+        Qs.append(Q)
+        sufs.append(lg.masked_fill(~visible, float("-inf")))
+        qids.append(torch.full((Q.shape[0],), i, device=DEV))
+    M = max(x.shape[1] for x in sufs)
+    suf = torch.cat([torch.nn.functional.pad(x, (0, M - x.shape[1]), value=float("-inf")) for x in sufs])
+    return gen, K, torch.cat(Qs), suf, torch.cat(qids)
+
+
 def run_context(cid):
     meta, keys, qs = load_context(cid)
     L, H_kv, n_ctx, d = keys.shape
@@ -148,22 +174,8 @@ def run_context(cid):
         w.writeheader()
         for l in range(L):
             for g in range(H_kv):
-                gen = torch.Generator().manual_seed(SEED + 1000 * l + g)
-                K = torch.from_numpy(np.asarray(keys[l, g], dtype=np.float32)).to(DEV)
-                heads = list(range(g * group, (g + 1) * group))
-                Qs, sufs, qids = [], [], []
-                for i, q in enumerate(qs):
-                    Q = torch.from_numpy(q["queries"][l, heads].astype(np.float32)).reshape(-1, d).to(DEV)
-                    Ks = torch.from_numpy(q["suffix_keys"][l, g].astype(np.float32)).to(DEV)
-                    pos = torch.from_numpy(q["pos"]).to(DEV).repeat(group)          # head-major rows
-                    lg = (Q @ Ks.T) / math.sqrt(d)
-                    visible = (n_ctx + torch.arange(Ks.shape[0], device=DEV)).unsqueeze(0) <= pos.unsqueeze(1)
-                    Qs.append(Q)
-                    sufs.append(lg.masked_fill(~visible, float("-inf")))
-                    qids.append(torch.full((Q.shape[0],), i, device=DEV))
-                M = max(x.shape[1] for x in sufs)
-                suf = torch.cat([torch.nn.functional.pad(x, (0, M - x.shape[1]), value=float("-inf")) for x in sufs])
-                for i, row in eval_group(K, torch.cat(Qs), suf, torch.cat(qids), len(qs), d, gen):
+                gen, K, Q, suf, qids = group_inputs(keys, qs, l, g, group)
+                for i, row in eval_group(K, Q, suf, qids, len(qs), d, gen):
                     w.writerow({"context": cid, "split": split, "qid": qs[i]["qid"], "qtype": qs[i]["type"],
                                 "layer": l, "kv_head": g, **row})
             print(f"[{cid}] layer {l + 1}/{L} done ({time.time() - t0:.0f}s)", flush=True)

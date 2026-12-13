@@ -46,7 +46,7 @@ def name(m, p):
 def load():
     rows = []
     for f in sorted(glob.glob(str(RES / "*.csv"))):
-        if Path(f).name in ("index_build_time.csv", "kmeans_iters.csv", "end_to_end.csv"):
+        if Path(f).name in ("index_build_time.csv", "kmeans_iters.csv", "end_to_end.csv", "answer_location.csv"):
             continue
         rows += list(csv.DictReader(open(f)))
     # per question: mean over layers and kv heads
@@ -193,6 +193,54 @@ def bytes_per_token(per_q):
     return out
 
 
+def answer_location():
+    """Do the methods keep the hand-labelled answer lines? (results/answer_location.csv)"""
+    f = RES / "answer_location.csv"
+    if not f.exists():
+        return []
+    rows = list(csv.DictReader(f.open()))
+    val = defaultdict(dict)                       # (split, method, param, metric) -> {(context, qid): value}
+    for r in rows:
+        val[(r["split"], r["method"], int(r["param"]), r["metric"])][(r["context"], r["qid"])] = float(r["value"])
+
+    def v(s, m, p, metric):
+        d = val[(s, m, p, metric)]
+        return np.array([d[k] for k in sorted(d)])
+
+    order = [("exact", 0), ("kmeans", 16), ("pca", 16), ("pca", 4), ("rp", 16), ("rp", 4), ("recency", 0), ("random", 0)]
+    out = ["\n## Answer-location check (B = 10%)\n",
+           "Each question's hand-labelled answer lines (`answer_location`) mapped to context tokens. "
+           "**Coverage** = share of those tokens the method selected, averaged over every query while the model answers. "
+           "Random selection keeps about 10% by chance. Mean ± standard error over questions.\n"]
+    for s, title in SPLITS:
+        ref = v(s, "reference", 0, "attention_on_answer")
+        if not len(ref):
+            continue
+        share = np.array([int(r["answer_tokens"]) / int(r["context_tokens"]) for r in rows
+                          if r["split"] == s and r["method"] == "kmeans" and r["metric"] == "coverage"])
+        out.append(f"\n### {title}: {len(ref)} questions\n")
+        out.append(f"Answer lines are {np.median(share):.1%} of the context (median). Under full attention, they receive "
+                   f"{ref.mean():.1%} of the attention weight, and hold {v(s, 'reference', 0, 'top32_in_answer').mean():.1%} "
+                   "of the true top-32 tokens.\n")
+        out.append("| Method | Answer-line coverage |\n|---|---|")
+        for m, p in order:
+            c = v(s, m, p, "coverage")
+            if len(c):
+                out.append(f"| {name(m, p)} | {c.mean():.3f} ± {c.std(ddof=1) / np.sqrt(len(c)):.3f} |")
+        tests = [("k-means (cluster=16) vs PCA (r=4)", ("kmeans", 16), ("pca", 4)),
+                 ("k-means (cluster=16) vs Random proj. (ML baseline, r=4)", ("kmeans", 16), ("rp", 4)),
+                 ("k-means (cluster=16) vs Recency", ("kmeans", 16), ("recency", 0)),
+                 ("k-means (cluster=16) vs Random", ("kmeans", 16), ("random", 0)),
+                 (f"k-means (cluster=16) vs Exact top-{BUDGET:.0%} (oracle)", ("kmeans", 16), ("exact", 0))]
+        res = [paired(v(s, *a, "coverage"), v(s, *b, "coverage")) for _, a, b in tests]
+        adj = holm(np.array([r[3] for r in res]))
+        out.append("\nPaired Wilcoxon on coverage over questions, Holm-corrected:\n")
+        out.append("| Comparison | Mean diff | 95% CI | p (Holm) |\n|---|---|---|---|")
+        for (lab, _, _), (d, lo, hi, _), p in zip(tests, res, adj):
+            out.append(f"| {lab} | {d:+.3f} | [{lo:+.3f}, {hi:+.3f}] | {p:.2g} |")
+    return out
+
+
 def end_to_end():
     """Answer quality with selection running inside the model (results/end_to_end.csv)."""
     f = RES / "end_to_end.csv"
@@ -283,6 +331,7 @@ def main():
 
     out += overheads()
     out += bytes_per_token(per_q)
+    out += answer_location()
     out += end_to_end()
     (RES / "summary.md").write_text("\n".join(out) + "\n")
 
@@ -345,6 +394,36 @@ def main():
     axes[0].set_ylim(0, 1.05)
     fig.tight_layout()
     fig.savefig(RES / "fig_by_qtype.png", dpi=160)
+    # Figure 5: answer-line coverage
+    f = RES / "answer_location.csv"
+    if f.exists():
+        al = list(csv.DictReader(f.open()))
+        sel = [("exact", 0), ("kmeans", 16), ("pca", 16), ("pca", 4), ("rp", 16), ("rp", 4), ("recency", 0), ("random", 0)]
+        shown = [x for x in splits if any(r["split"] == x[0] for r in al)]
+        fig, axes = plt.subplots(1, len(shown), figsize=(5.2 * len(shown), 4.2), sharey=True)
+        axes = np.atleast_1d(axes)
+        for ax, (s_, title) in zip(axes, shown):
+            vals = [np.mean([float(r["value"]) for r in al if r["split"] == s_ and r["method"] == m
+                             and int(r["param"]) == p and r["metric"] == "coverage"]) for m, p in sel]
+            colors = ["#222222" if m == "exact" else COLOR[m] for m, _ in sel]
+            hatches = ["" if p in (0, 16) else "//" for _, p in sel]
+            bars = ax.bar(range(len(sel)), vals, color=colors)
+            for b_, h in zip(bars, hatches):
+                b_.set_hatch(h)
+            short = {"exact": "Oracle\ntop-10%", "kmeans": "k-means\n16", "recency": "Recency", "random": "Random"}
+            ax.set_xticks(range(len(sel)), [short.get(m) or f"{'PCA' if m == 'pca' else 'Baseline'}\nr={p}" for m, p in sel],
+                          fontsize=8)
+            ax.axhline(BUDGET, color="black", ls=":", lw=1)
+            ax.set_title(title)
+            ax.grid(alpha=0.3, axis="y")
+        axes[0].set_ylabel(f"Share of answer-line tokens kept (B = {BUDGET:.0%})")
+        axes[0].set_ylim(0, 0.4)
+        fig.text(0.5, 0.005, "Baseline = random projection (ML baseline). Dotted line = random selection (10%). "
+                 "Recency is all-or-nothing per question: ~1.0 when the answer is at the end of the context, ~0 otherwise.",
+                 ha="center", fontsize=8)
+        fig.tight_layout(rect=(0, 0.04, 1, 1))
+        fig.savefig(RES / "fig_answer_location.png", dpi=160)
+
     print((RES / "summary.md").read_text())
 
 

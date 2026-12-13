@@ -192,6 +192,86 @@ Qwen2.5-0.5B stores 12 KB of keys + values per cached token (24 layers × 2 KV h
 | Random proj. (ML baseline, r=4) | 0.207 | 0.805 | 23.7 | 13.1% | 5.6 | 3.1% |
 | Recency | 0.363 | 0.819 | 18.1 | 10.0% | 0.0 | 0.0% |
 
+## Answer-location check (B = 10%)
+
+Each question's hand-labelled answer lines (`answer_location`) mapped to context tokens. **Coverage** = share of those tokens the method selected, averaged over every query while the model answers. Random selection keeps about 10% by chance. Mean ± standard error over questions.
+
+
+### Dev (vLLM + SGLang): 20 questions
+
+Answer lines are 0.8% of the context (median). Under full attention, they receive 1.5% of the attention weight, and hold 4.4% of the true top-32 tokens.
+
+| Method | Answer-line coverage |
+|---|---|
+| Exact top-10% (oracle selection) | 0.209 ± 0.033 |
+| k-means (cluster=16) | 0.228 ± 0.038 |
+| PCA (r=16) | 0.195 ± 0.025 |
+| PCA (r=4) | 0.168 ± 0.024 |
+| Random proj. (ML baseline, r=16) | 0.134 ± 0.012 |
+| Random proj. (ML baseline, r=4) | 0.116 ± 0.006 |
+| Recency | 0.233 ± 0.091 |
+| Random | 0.100 ± 0.000 |
+
+Paired Wilcoxon on coverage over questions, Holm-corrected:
+
+| Comparison | Mean diff | 95% CI | p (Holm) |
+|---|---|---|---|
+| k-means (cluster=16) vs PCA (r=4) | +0.060 | [+0.016, +0.112] | 0.041 |
+| k-means (cluster=16) vs Random proj. (ML baseline, r=4) | +0.112 | [+0.053, +0.183] | 0.0048 |
+| k-means (cluster=16) vs Recency | -0.005 | [-0.145, +0.116] | 0.55 |
+| k-means (cluster=16) vs Random | +0.128 | [+0.062, +0.209] | 0.0024 |
+| k-means (cluster=16) vs Exact top-10% (oracle) | +0.018 | [+0.007, +0.031] | 0.041 |
+
+### Test (LMCache): 20 questions
+
+Answer lines are 1.6% of the context (median). Under full attention, they receive 2.4% of the attention weight, and hold 7.8% of the true top-32 tokens.
+
+| Method | Answer-line coverage |
+|---|---|
+| Exact top-10% (oracle selection) | 0.215 ± 0.037 |
+| k-means (cluster=16) | 0.235 ± 0.043 |
+| PCA (r=16) | 0.203 ± 0.031 |
+| PCA (r=4) | 0.186 ± 0.024 |
+| Random proj. (ML baseline, r=16) | 0.130 ± 0.011 |
+| Random proj. (ML baseline, r=4) | 0.116 ± 0.006 |
+| Recency | 0.240 ± 0.093 |
+| Random | 0.100 ± 0.000 |
+
+Paired Wilcoxon on coverage over questions, Holm-corrected:
+
+| Comparison | Mean diff | 95% CI | p (Holm) |
+|---|---|---|---|
+| k-means (cluster=16) vs PCA (r=4) | +0.049 | [+0.013, +0.101] | 0.019 |
+| k-means (cluster=16) vs Random proj. (ML baseline, r=4) | +0.118 | [+0.056, +0.199] | 0.001 |
+| k-means (cluster=16) vs Recency | -0.005 | [-0.135, +0.108] | 0.47 |
+| k-means (cluster=16) vs Random | +0.135 | [+0.063, +0.226] | 0.001 |
+| k-means (cluster=16) vs Exact top-10% (oracle) | +0.020 | [+0.008, +0.034] | 0.015 |
+
+### Out-of-domain test (FAISS): 10 questions
+
+Answer lines are 0.6% of the context (median). Under full attention, they receive 1.5% of the attention weight, and hold 4.7% of the true top-32 tokens.
+
+| Method | Answer-line coverage |
+|---|---|
+| Exact top-10% (oracle selection) | 0.208 ± 0.046 |
+| k-means (cluster=16) | 0.226 ± 0.057 |
+| PCA (r=16) | 0.189 ± 0.035 |
+| PCA (r=4) | 0.177 ± 0.035 |
+| Random proj. (ML baseline, r=16) | 0.136 ± 0.012 |
+| Random proj. (ML baseline, r=4) | 0.122 ± 0.009 |
+| Recency | 0.200 ± 0.133 |
+| Random | 0.100 ± 0.000 |
+
+Paired Wilcoxon on coverage over questions, Holm-corrected:
+
+| Comparison | Mean diff | 95% CI | p (Holm) |
+|---|---|---|---|
+| k-means (cluster=16) vs PCA (r=4) | +0.049 | [-0.004, +0.112] | 0.7 |
+| k-means (cluster=16) vs Random proj. (ML baseline, r=4) | +0.104 | [+0.026, +0.207] | 0.11 |
+| k-means (cluster=16) vs Recency | +0.026 | [-0.181, +0.187] | 0.7 |
+| k-means (cluster=16) vs Random | +0.126 | [+0.037, +0.244] | 0.068 |
+| k-means (cluster=16) vs Exact top-10% (oracle) | +0.018 | [+0.000, +0.040] | 0.7 |
+
 ## End-to-end answer quality (selection inside the model, B = 10%)
 
 NLL = mean negative log-likelihood of the reference answer (lower is better). F1 = word-overlap F1. Same = answer identical to full attention. Mean over questions.

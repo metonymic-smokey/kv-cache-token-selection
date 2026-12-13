@@ -48,8 +48,9 @@ Individual steps:
 | 2 | `src/evaluate.py [context ...]` | `results/<context>.csv` |
 | 3 | `src/time_index.py` | `results/index_build_time.csv` |
 | 4 | `src/kmeans_iters.py [--plot-only]` | `results/kmeans_iters.csv`, figure |
-| 5 | `src/end_to_end.py [--resume] [context ...]` | `results/end_to_end.csv` |
-| 6 | `src/analyze.py` | `results/summary.md`, figures |
+| 5 | `src/answer_location.py [context ...]` | `results/answer_location.csv` |
+| 6 | `src/end_to_end.py [--resume] [context ...]` | `results/end_to_end.csv` |
+| 7 | `src/analyze.py` | `results/summary.md`, figures |
 
 ## Files
 
@@ -60,6 +61,7 @@ Individual steps:
 | `src/evaluate.py` | Fits each index per layer and KV head; recall@32, attention mass, cost |
 | `src/time_index.py` | Index build time relative to prefill |
 | `src/kmeans_iters.py` | k-means recall vs build time for 1–20 iterations |
+| `src/answer_location.py` | Maps each question's labelled answer lines to tokens; share of them each method keeps |
 | `src/end_to_end.py` | Runs the model with selection inside attention; reference-answer NLL and F1 |
 | `src/analyze.py` | Per-question aggregation, paired Wilcoxon tests (Holm-corrected), bootstrap CIs, figures |
 
