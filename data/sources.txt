@@ -1,0 +1,4 @@
+vllm https://github.com/vllm-project/vllm.git 57b3937344f18c045d7d1fdefc9eeb91950fc631
+sglang https://github.com/sgl-project/sglang.git 0fe350a19105bb15e51bd9461520c64076353739
+faiss https://github.com/facebookresearch/faiss.git 4639b829ca6817cc21b60c9c2581184166ae63a6
+lmcache https://github.com/LMCache/LMCache.git 712cae90bb66be6fa3e588d0509c392213275aaf

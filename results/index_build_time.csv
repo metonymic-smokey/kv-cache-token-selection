@@ -1,0 +1,11 @@
+context,tokens,prefill_s,pca_fit_s,kmeans_fit_s,pca_vs_prefill,kmeans_vs_prefill
+faiss_clustering,8629,4.38,0.67,5.81,0.153,1.326
+faiss_ivf,20750,16.05,1.24,15.9,0.077,0.991
+lmcache_eviction,9653,4.8,0.31,3.62,0.064,0.753
+lmcache_l1_manager,20658,15.93,0.64,15.42,0.04,0.968
+lmcache_l2_storage,12205,5.98,0.68,7.08,0.114,1.184
+lmcache_memory,11325,6.5,0.48,5.9,0.073,0.907
+sglang_prefix_alloc,17355,11.33,0.73,11.27,0.065,0.995
+sglang_radix_cache,7697,3.16,0.27,2.69,0.085,0.851
+vllm_block_pool,19896,13.28,0.98,14.86,0.074,1.119
+vllm_kv_cache_manager,9200,5.04,0.56,6.37,0.111,1.266

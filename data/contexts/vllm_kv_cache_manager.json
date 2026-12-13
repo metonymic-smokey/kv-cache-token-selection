@@ -1,0 +1,13 @@
+{
+ "id": "vllm_kv_cache_manager",
+ "split": "dev",
+ "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/vllm/vllm/v1/core",
+ "approx_tokens": 9175,
+ "files": [
+  {
+   "file": "kv_cache_manager.py",
+   "start": 0,
+   "end": 9175
+  }
+ ]
+}

@@ -1,0 +1,2498 @@
+# File: l1_manager/base.py
+# SPDX-License-Identifier: Apache-2.0
+"""Object lifecycle state machine shared by every L1 manager medium."""
+
+# Standard
+from abc import abstractmethod
+from collections.abc import Callable
+from dataclasses import dataclass
+from itertools import count
+import threading
+import weakref
+
+# First Party
+from lmcache.lmcache_native import TTLLock
+from lmcache.v1.common.logging import init_logger
+from lmcache.v1.distributed.api import (
+    L1BackendType,
+    MemoryLayoutDesc,
+    MemoryTags,
+    ObjectKey,
+)
+from lmcache.v1.distributed.config import L1ManagerConfig, get_configured_capacity_bytes
+from lmcache.v1.distributed.error import L1Error
+from lmcache.v1.distributed.internal_api import (
+    L1ManagerInterface,
+    L1ManagerListener,
+    L1MemoryDesc,
+    L1ObjectMeta,
+    L1OperationResult,
+)
+from lmcache.v1.distributed.memory_manager import L1MemoryManagerProtocol
+from lmcache.v1.memory_management import MemoryObj
+from lmcache.v1.mp_observability.event import Event, EventType
+from lmcache.v1.mp_observability.event_bus import get_event_bus
+from lmcache.v1.mp_observability.otel_init import register_gauge
+
+logger = init_logger(__name__)
+_l1_manager_ids = count()
+
+# Upper bound for the count parameter in reserve_read / finish_read
+# to prevent a single call from holding the global lock for too long.
+MAX_READ_LOCK_COUNT = 128
+
+
+def next_l1_manager_id() -> int:
+    """Return a fresh process-local L1 identity.
+
+    Every L1 binding draws from this counter, so the identity doubles as
+    the owner tag stamped on memory objects and stays unique across bindings.
+    """
+    return next(_l1_manager_ids)
+
+
+def validate_read_locks(read_locks: int) -> int:
+    """Validate and clamp a per-key read-lock count.
+
+    Args:
+        read_locks: Total read locks to take or release per key.
+
+    Returns:
+        Clamped value in [1, MAX_READ_LOCK_COUNT].
+    """
+    if read_locks < 1:
+        logger.warning(
+            "L1Manager: read_locks=%d is invalid, clamping to 1",
+            read_locks,
+        )
+        return 1
+    if read_locks > MAX_READ_LOCK_COUNT:
+        logger.warning(
+            "L1Manager: read_locks=%d exceeds limit=%d, clamping",
+            read_locks,
+            MAX_READ_LOCK_COUNT,
+        )
+        return MAX_READ_LOCK_COUNT
+    return read_locks
+
+
+# Internal classes and helper functions
+@dataclass
+class L1ObjectState:
+    """
+    The internal state of an object in L1 cache
+    """
+
+    memory_obj: MemoryObj
+    """ The memory object stored in L1 cache. """
+
+    write_lock: TTLLock
+    """ The writer's reservation; held while the object is staged. """
+
+    read_lock: TTLLock
+    """ The read lock with TTL for the object. """
+
+    is_temporary: bool
+    """ Whether the object is temporary (need to be deleted after read). """
+
+    staging_charge: int = 0
+    """ Bytes added to the staging counter while the object is staged.
+
+    Recorded at ``_put_staging`` and subtracted unchanged at
+    ``_pop_staging``, so a buffer whose logical size is narrowed in
+    between (``MemoryObj.set_used_size`` after serialization) does not
+    leave phantom staging bytes behind. """
+
+
+def l1_mgr_synchronized(func):
+    """
+    Decorator to mark L1Manager methods as thread-safe
+    """
+
+    def wrapper(self: "BaseL1Manager", *args, **kwargs):
+        with self._lock:
+            return func(self, *args, **kwargs)
+
+    return wrapper
+
+
+def _l1_usage_ratio_or_zero(target: "BaseL1Manager | None") -> float:
+    """Return ``target.get_memory_usage()`` as a 0.0-1.0 ratio.
+
+    Returns 0.0 when ``target`` is None or ``total_bytes`` is zero so the
+    observable-gauge callback never raises during scrape.
+    """
+    if target is None:
+        return 0.0
+    used, total = target.get_memory_usage()
+    if total <= 0:
+        return 0.0
+    return used / total
+
+
+def _l1_staging_bytes_or_zero(target: "BaseL1Manager | None") -> int:
+    """Return ``target.get_staging_memory_usage()``, or 0 without a target."""
+    if target is None:
+        return 0
+    return target.get_staging_memory_usage()
+
+
+def _l1_quarantined_bytes_or_zero(target: "BaseL1Manager | None") -> int:
+    """Return ``target.get_quarantined_memory_usage()``, or 0 without a target."""
+    if target is None:
+        return 0
+    return target.get_quarantined_memory_usage()
+
+
+# Main classes
+
+
+class BaseL1Manager(L1ManagerInterface):
+    """
+    Object lifecycle state machine for L1 cache
+
+    Subclasses bind one memory medium (``DramL1Manager``, ``DevDaxL1Manager``,
+    ``GdsL1Manager``): they build the memory manager that allocates the
+    buffers and declare the medium's memory tags and gauge label. Everything
+    about keys, locks, staging and notifications is shared here.
+
+    A write creates a *staging object* owned by the writer's ``tag``. Staging
+    objects are kept apart from the resident objects: readers of the key do
+    not see them, and writers with different tags may stage the same key at
+    the same time.
+
+          +--------+
+          |  None  | <---------------------------------------+
+          +--------+                                         |
+            |   ^                                            |
+            |   | (write lock expired: evictable)            | delete()
+            |   |                                            |
+    reserve |   |                                            |
+    write() |   |                                            |
+    (key,   v   |                                            |
+     tag) +--------------+           +-----------+           |
+          | write_locked |  finish_  |           |-----------+
+          | staging      |---------->|   ready   |
+          | (key, tag)   |  write()  |           |---------------+
+          +--------------+ (admit or +-----------+               |
+            |               discard)       |                     |
+            |                              | reserve_read()      | finish_read()
+            | finish_write_and_            |                     | (if count becomes 0)
+            | delete() -> None             v                     |
+            |                      +-----------------+           |
+            |                      |   read_locked   |-----------+
+            |                      |   (count = 1)   |
+            |                      +-----------------+
+            |                            |     ^
+            |             reserve_read() |     | finish_read()
+            |                            v     |
+            |                      +-----------------+
+            |                      |   read_locked   |
+            |                      |   (count = 2)   |
+            |                      +-----------------+
+            |                            |     ^
+            |             reserve_read() |     | finish_read()
+            |                            v     |
+            v                          (...)  (...)
+          (freed)                  (Higher Counts)
+
+    For every operation on list of keys, the operation is atomic
+    """
+
+    # OTel registers each gauge once; its callback snapshots all live managers.
+    _gauge_registered: bool = False
+    _gauge_lock = threading.Lock()
+    _gauge_targets: weakref.WeakValueDictionary[int, "BaseL1Manager"] = (
+        weakref.WeakValueDictionary()
+    )
+
+    def __init__(
+        self, config: L1ManagerConfig, memory_manager: L1MemoryManagerProtocol
+    ):
+        """Bind the state machine to the medium's memory manager.
+
+        Args:
+            config: Lifetime and reporting settings for this L1.
+            memory_manager: Allocator facade for the medium; this manager owns
+                it from now on and closes it in :meth:`close`.
+        """
+        self._config = config
+        self._l1_manager_id = next_l1_manager_id()
+        self._lock = threading.Lock()
+
+        # Resident objects: readable, never write-locked.
+        self._objects: dict[ObjectKey, L1ObjectState] = {}
+        # Staging objects: key -> writer tag -> write-locked object that is
+        # invisible to readers until it is admitted by finish_write.
+        self._staging: dict[ObjectKey, dict[str, L1ObjectState]] = {}
+        # Bytes held by staging objects (kept in sync with ``_staging``).
+        self._staging_bytes: int = 0
+        # Objects a prefetch read-locked for a request that has not consumed
+        # them yet.
+        self._prefetch_locked: dict[ObjectKey, L1ObjectState] = {}
+        # Staging objects whose transfer left DMA potentially in flight (pinned);
+        # withheld from the allocator until manager teardown.
+        self._quarantined_objects: list[MemoryObj] = []
+        self._quarantined_bytes: int = 0
+
+        self._memory_manager = memory_manager
+
+        # CPU and GDS capacity is fixed at boot. Device-DAX overrides
+        # get_capacity_bytes with its live arena pool.
+        self._boot_capacity_bytes = get_configured_capacity_bytes(config)
+        self._write_ttl_seconds = config.write_ttl_seconds
+        self._read_ttl_seconds = config.read_ttl_seconds
+
+        self._registered_listeners: list[L1ManagerListener] = []
+
+        self._event_bus = get_event_bus()
+
+        # Class-level state is addressed through BaseL1Manager on purpose: one
+        # registration per process must observe every subclass instance.
+        with BaseL1Manager._gauge_lock:
+            BaseL1Manager._gauge_targets[self._l1_manager_id] = self
+            if not BaseL1Manager._gauge_registered:
+                BaseL1Manager._gauge_registered = True
+                register_gauge(
+                    "lmcache.l1_manager",
+                    "lmcache_mp.l1_memory_usage_bytes",
+                    "Bytes currently held in L1 cache",
+                    lambda: BaseL1Manager._observations(
+                        lambda m: m.get_memory_usage()[0]
+                    ),
+                )
+                register_gauge(
+                    "lmcache.l1_manager",
+                    "lmcache_mp.l1_usage_ratio",
+                    "L1 used/total ratio (0.0–1.0)",
+                    lambda: BaseL1Manager._observations(_l1_usage_ratio_or_zero),
+                )
+                register_gauge(
+                    "lmcache.l1_manager",
+                    "lmcache_mp.l1_staging_bytes",
+                    "Bytes held by L1 staging objects (write-reserved, not admitted)",
+                    lambda: BaseL1Manager._observations(_l1_staging_bytes_or_zero),
+                )
+                register_gauge(
+                    "lmcache.l1_manager",
+                    "lmcache_mp.l1_quarantined_bytes",
+                    (
+                        "Bytes held by quarantined L1 staging objects withheld "
+                        "from the allocator until close"
+                    ),
+                    lambda: BaseL1Manager._observations(_l1_quarantined_bytes_or_zero),
+                )
+
+    @property
+    def l1_manager_id(self) -> int:
+        """Return this manager's stable process-local memory-object owner tag."""
+        return self._l1_manager_id
+
+    @property
+    @abstractmethod
+    def backend_type(self) -> L1BackendType:
+        """Return the medium backing this L1.
+
+        Note:
+            Fixed at construction. Read by the gauge callback as soon as the
+            base constructor registers the manager, so subclasses must be able
+            to answer before calling ``super().__init__``.
+        """
+
+    @abstractmethod
+    def get_memory_tags(self) -> MemoryTags:
+        """Return the memory tags of this L1's primary pool.
+
+        Note:
+            Tags are fixed at construction.
+        """
+
+    def register_listener(self, listener: L1ManagerListener) -> None:
+        """Register a listener for L1Manager events.
+
+        Args:
+            listener: The listener to register.
+        """
+        with self._lock:
+            self._registered_listeners.append(listener)
+
+    def unregister_listener(self, listener: L1ManagerListener) -> None:
+        """Wait for any active callback and remove the listener if registered."""
+        with self._lock:
+            if listener in self._registered_listeners:
+                self._registered_listeners.remove(listener)
+
+    @l1_mgr_synchronized
+    def reserve_read(
+        self,
+        keys: list[ObjectKey],
+        read_locks: int = 1,
+    ) -> dict[ObjectKey, L1OperationResult]:
+        """Reserve read access for the given keys.
+
+        Args:
+            keys: The list of object keys to reserve
+                read access for.
+            read_locks: Total read locks acquired per key --
+                one per worker that consumes a read lock
+                for the same key (e.g. MLA models with
+                TP > 1).
+
+        Returns:
+            A dictionary mapping each object key to a tuple
+            of (L1Error, Optional[MemoryObj]).
+
+        Errors:
+            KEY_NOT_EXIST: The key does not exist.
+
+        Note:
+            Staging objects are never readable; a key that is only
+            being written is reported as ``KEY_NOT_EXIST``.
+        """
+        total = validate_read_locks(read_locks)
+        ret: dict[ObjectKey, L1OperationResult] = {}
+        successful_keys: list[ObjectKey] = []
+        for key in keys:
+            entry = self._objects.get(key, None)
+            if entry is None:
+                ret[key] = (L1Error.KEY_NOT_EXIST, None)
+                continue
+
+            # TODO(perf): support a count argument in
+            # TTLLock.lock() to avoid Python for-loop
+            # overhead (TTLLock is C++ std::atomic).
+            for _ in range(total):
+                entry.read_lock.lock()
+            ret[key] = (L1Error.SUCCESS, entry.memory_obj)
+            successful_keys.append(key)
+
+        self._report_read_reserved(successful_keys)
+        return ret
+
+    @l1_mgr_synchronized
+    def unsafe_read(
+        self,
+        keys: list[ObjectKey],
+    ) -> dict[ObjectKey, L1OperationResult]:
+        """Unsafe read the read-locked objects without adding new read locks.
+
+        This method does not acquire read locks. Therefore, the caller need
+        to make sure the `unsafe_read` is called between `reserve_read` and
+        `finish_read` calls.
+
+        Args:
+            keys: The list of object keys to read.
+
+        Returns:
+            A dictionary mapping each object key to a tuple of
+            (L1Error, Optional[MemoryObj]).
+
+        Errors:
+            KEY_NOT_EXIST: The key does not exist.
+            KEY_NOT_READABLE: The key is not readable (in this case, not read-locked).
+        """
+        ret: dict[ObjectKey, L1OperationResult] = {}
+
+        for key in keys:
+            entry = self._objects.get(key, None)
+            if entry is None:
+                ret[key] = (L1Error.KEY_NOT_EXIST, None)
+                continue
+
+            if not entry.read_lock.is_locked():
+                ret[key] = (L1Error.KEY_NOT_READABLE, None)
+                continue
+
+            ret[key] = (L1Error.SUCCESS, entry.memory_obj)
+
+        return ret
+
+    @l1_mgr_synchronized
+    def finish_read(
+        self,
+        keys: list[ObjectKey],
+        read_locks: int = 1,
+    ) -> dict[ObjectKey, L1Error]:
+        """Finish read access for the given keys.
+
+        Will delete the object if it is temporary and read
+        count reaches zero.
+
+        Args:
+            keys: The list of object keys to finish read
+                access for.
+            read_locks: Read locks to release per key.  A caller
+                releasing only its own read lock passes 1 (the
+                default); the reservation owner releasing the
+                whole reservation passes the ``reserve_read``
+                total.
+
+        Returns:
+            A dictionary mapping each object key to an
+            L1Error.
+
+        Errors:
+            KEY_NOT_EXIST: The key does not exist.
+            KEY_IN_WRONG_STATE: The key is not read-locked, which
+                means the reader may read inconsistent data.
+        """
+        total = validate_read_locks(read_locks)
+        need_to_free: list[MemoryObj] = []
+        need_to_free_keys: list[ObjectKey] = []
+        ret: dict[ObjectKey, L1Error] = {}
+        successful_keys: list[ObjectKey] = []
+
+        for key in keys:
+            entry = self._objects.get(key, None)
+            if entry is None:
+                logger.warning(
+                    "L1Manager: finish read on non-existing key %s, "
+                    "potential inconsistent data might be read",
+                    key,
+                )
+                ret[key] = L1Error.KEY_NOT_EXIST
+                continue
+
+            if not entry.read_lock.is_locked():
+                logger.warning(
+                    "L1Manager: finish read on non-read-locked key %s, "
+                    "potential inconsistent data might be read",
+                    key,
+                )
+                ret[key] = L1Error.KEY_IN_WRONG_STATE
+                self._prefetch_locked.pop(key, None)
+                continue
+
+            # TODO(perf): support a count argument in
+            # TTLLock.unlock() to avoid Python for-loop
+            # overhead (TTLLock is C++ std::atomic).
+            for _ in range(total):
+                entry.read_lock.unlock()
+            if not entry.read_lock.is_locked():
+                self._prefetch_locked.pop(key, None)
+            if entry.is_temporary and not entry.read_lock.is_locked():
+                need_to_free.append(entry.memory_obj)
+                need_to_free_keys.append(key)
+                del self._objects[key]
+
+            ret[key] = L1Error.SUCCESS
+            successful_keys.append(key)
+
+        freed_meta = [self._object_meta(obj) for obj in need_to_free]
+        self._memory_manager.free(need_to_free)
+
+        for listener in self._registered_listeners:
+            listener.on_l1_keys_read_finished(successful_keys)
+            listener.on_l1_keys_deleted_by_manager(need_to_free_keys)
+        self._event_bus.publish(
+            Event(
+                event_type=EventType.L1_READ_FINISHED,
+                metadata={"l1_tag": self._config.tag, "keys": successful_keys},
+            )
+        )
+        self._event_bus.publish(
+            Event(
+                event_type=EventType.L1_KEYS_EVICTED,
+                metadata={
+                    "l1_tag": self._config.tag,
+                    "keys": need_to_free_keys,
+                    "meta": freed_meta,
+                },
+            )
+        )
+
+        return ret
+
+    @l1_mgr_synchronized
+    def reserve_write(
+        self,
+        keys: list[ObjectKey],
+        is_temporary: list[bool],
+        layout_desc: MemoryLayoutDesc,
+        tag: str = "",
+        *,
+        allow_resident: bool = False,
+    ) -> dict[ObjectKey, L1OperationResult]:
+        """Reserve a staging object for each of the given keys.
+
+        Args:
+            keys: The list of object keys to reserve write access for.
+            is_temporary: The list of booleans indicating whether each key is
+                temporary.
+            layout_desc: The memory layout description for the objects to be
+                allocated.
+            tag: The writer's identity; the same tag must be passed to the
+                ``finish_write`` variant that completes the write.
+            allow_resident: Stage a key even when it is already resident.
+                Admission then discards the staging object and keeps the
+                resident one (see :meth:`finish_write_and_reserve_read`), so a
+                writer that raced another writer still ends up holding the
+                resident object, at the cost of a redundant write.
+
+        Returns:
+            A dictionary mapping each object key to a tuple of
+            (L1Error, Optional[MemoryObj]).
+
+        Raises:
+            ValueError: If ``keys`` and ``is_temporary`` differ in length.
+
+        Errors:
+            KEY_NOT_WRITABLE: The key already has a resident object (unless
+                ``allow_resident``), or ``tag`` already stages the key.
+            OUT_OF_MEMORY: Not enough memory to allocate for the object.
+
+        Note:
+            A staging object is invisible to readers and to other tags until
+            it is admitted. Different tags may stage the same key at the same
+            time.
+        """
+        if len(keys) != len(is_temporary):
+            raise ValueError(
+                f"L1Manager.reserve_write: {len(keys)} keys but "
+                f"{len(is_temporary)} is_temporary flags"
+            )
+
+        need_to_allocate: list[tuple[ObjectKey, bool]] = []
+        ret: dict[ObjectKey, L1OperationResult] = {}
+        successful_keys: list[ObjectKey] = []
+
+        for key, is_temp in zip(keys, is_temporary, strict=True):
+            if key in self._objects and not allow_resident:
+                ret[key] = (L1Error.KEY_NOT_WRITABLE, None)
+                continue
+
+            staged = self._get_staging(key, tag)
+            if staged is not None:
+                if staged.write_lock.is_locked():
+                    ret[key] = (L1Error.KEY_NOT_WRITABLE, None)
+                    continue
+                # The previous reservation expired: hand the buffer over.
+                logger.warning(
+                    "L1Manager: write reservation on key %s (tag %r) expired; "
+                    "handing the buffer to a new writer",
+                    key,
+                    tag,
+                )
+                staged.write_lock.lock()
+                staged.is_temporary = is_temp
+                ret[key] = (L1Error.SUCCESS, staged.memory_obj)
+                successful_keys.append(key)
+                continue
+
+            need_to_allocate.append((key, is_temp))
+
+        # Early return if no allocation is needed
+        if len(need_to_allocate) == 0:
+            return ret
+
+        err, allocated_objs = self._memory_manager.allocate(
+            layout_desc, len(need_to_allocate)
+        )
+
+        if err != L1Error.SUCCESS:
+            for key, _ in need_to_allocate:
+                ret[key] = (L1Error.OUT_OF_MEMORY, None)
+
+            # Free the memory if partial allocation succeeded
+            if allocated_objs:
+                self._memory_manager.free(allocated_objs)
+
+        else:
+            for (key, is_temp), mem_obj in zip(
+                need_to_allocate, allocated_objs, strict=True
+            ):
+                mem_obj.set_l1_manager(self._l1_manager_id)
+                entry = L1ObjectState(
+                    memory_obj=mem_obj,
+                    write_lock=TTLLock(self._write_ttl_seconds),
+                    read_lock=TTLLock(self._read_ttl_seconds),
+                    is_temporary=is_temp,
+                )
+                entry.write_lock.lock()
+                self._put_staging(key, tag, entry)
+                ret[key] = (L1Error.SUCCESS, mem_obj)
+                successful_keys.append(key)
+
+        for listener in self._registered_listeners:
+            listener.on_l1_keys_reserved_write(successful_keys)
+        self._event_bus.publish(
+            Event(
+                event_type=EventType.L1_WRITE_RESERVED,
+                metadata={
+                    "l1_tag": self._config.tag,
+                    "keys": successful_keys,
+                    "tag": tag,
+                },
+            )
+        )
+        return ret
+
+    @l1_mgr_synchronized
+    def finish_write(
+        self,
+        keys: list[ObjectKey],
+        tag: str = "",
+    ) -> dict[ObjectKey, L1Error]:
+        """Finish write access for the given keys.
+
+        Admits ``tag``'s staging objects as the resident objects of their
+        keys.
+
+        Temporary objects are unlocked normally but do not emit write-finished
+        notifications because they are internal staging buffers that must not
+        be routed to L2 storage.
+
+        Args:
+            keys: The list of object keys to finish write access for.
+            tag: The writer's tag passed to ``reserve_write``.
+
+        Returns:
+            A dictionary mapping each object key to an L1Error.
+
+        Errors:
+            KEY_NOT_EXIST: ``tag`` stages nothing for the key.
+            KEY_IN_WRONG_STATE: The staging object is not write-locked (its
+                reservation expired), which means the writer may have
+                caused inconsistent data.
+
+        Note:
+            If the key became resident before admission, the staging object
+            is discarded, the resident object is kept and ``SUCCESS`` is
+            still reported: the data is in L1 either way.
+        """
+        ret: dict[ObjectKey, L1Error] = {}
+        notification_keys: list[ObjectKey] = []
+        notification_keys_meta: list[L1ObjectMeta] = []
+        discarded: list[MemoryObj] = []
+
+        for key in keys:
+            err, entry = self._take_staging(key, tag, "finish write")
+            ret[key] = err
+            if err != L1Error.SUCCESS or entry is None:
+                continue
+            if key in self._objects:
+                logger.debug(
+                    "L1Manager: discarding staging object for key %s (tag %r): "
+                    "the key is already resident",
+                    key,
+                    tag,
+                )
+                discarded.append(entry.memory_obj)
+                continue
+            self._objects[key] = entry
+            if not entry.is_temporary:
+                notification_keys.append(key)
+                notification_keys_meta.append(self._object_meta(entry.memory_obj))
+
+        self._memory_manager.free(discarded)
+
+        if notification_keys:
+            for listener in self._registered_listeners:
+                listener.on_l1_keys_write_finished(notification_keys)
+            self._event_bus.publish(
+                Event(
+                    event_type=EventType.L1_WRITE_FINISHED,
+                    metadata={
+                        "l1_tag": self._config.tag,
+                        "keys": notification_keys,
+                        "meta": notification_keys_meta,
+                    },
+                )
+            )
+        return ret
+
+    @l1_mgr_synchronized
+    def finish_write_and_reserve_read(
+        self,
+        keys: list[ObjectKey],
+        read_locks: int = 1,
+        tag: str = "",
+    ) -> dict[ObjectKey, L1OperationResult]:
+        """Atomically finish write and acquire read lock for the given keys.
+
+        This is used by the prefetch controller after successfully loading
+        data from L2 into write-reserved L1 buffers. It transitions the
+        object from write-locked to read-locked in a single atomic step,
+        preventing a race window where eviction could interfere.
+
+        Args:
+            keys: Keys to transition from write-locked to read-locked.
+            read_locks: Total read locks acquired per key -- one per TP
+                worker that consumes a read lock for the same key
+                (e.g. MLA models with TP > 1).
+            tag: The writer's tag passed to ``reserve_write``.
+
+        Returns:
+            A dictionary mapping each object key to a tuple of
+            (L1Error, Optional[MemoryObj]); the memory object is the one that
+            is now resident and read-locked.
+
+        Errors:
+            KEY_NOT_EXIST: ``tag`` stages nothing for the key.
+            KEY_IN_WRONG_STATE: The staging object is not write-locked (its
+                reservation expired).
+
+        Note:
+            Admission follows :meth:`finish_write`. If the key became
+            resident before admission, the staging object is discarded and
+            the read locks are taken on the resident object, so the caller
+            always holds the object that readers see.
+        """
+        total = validate_read_locks(read_locks)
+        ret: dict[ObjectKey, L1OperationResult] = {}
+        successful_keys: list[ObjectKey] = []
+        successful_keys_meta: list[L1ObjectMeta] = []
+        resident_keys: list[ObjectKey] = []
+        discarded: list[MemoryObj] = []
+
+        for key in keys:
+            err, entry = self._take_staging(key, tag, "finish_write_and_reserve_read")
+            if err != L1Error.SUCCESS or entry is None:
+                ret[key] = (err, None)
+                continue
+            resident = self._objects.get(key, None)
+            if resident is None:
+                self._objects[key] = entry
+                successful_keys.append(key)
+                successful_keys_meta.append(self._object_meta(entry.memory_obj))
+            else:
+                logger.debug(
+                    "L1Manager: discarding staging object for key %s (tag %r): "
+                    "the key is already resident; read-locking the resident one",
+                    key,
+                    tag,
+                )
+                discarded.append(entry.memory_obj)
+                resident_keys.append(key)
+                entry = resident
+            for _ in range(total):
+                entry.read_lock.lock()
+            ret[key] = (L1Error.SUCCESS, entry.memory_obj)
+
+        self._memory_manager.free(discarded)
+        if resident_keys:
+            self._report_read_reserved(resident_keys)
+
+        for listener in self._registered_listeners:
+            listener.on_l1_keys_finish_write_and_reserve_read(successful_keys)
+        self._event_bus.publish(
+            Event(
+                event_type=EventType.L1_WRITE_FINISHED_AND_READ_RESERVED,
+                metadata={
+                    "l1_tag": self._config.tag,
+                    "keys": successful_keys,
+                    "meta": successful_keys_meta,
+                },
+            )
+        )
+        return ret
+
+    @l1_mgr_synchronized
+    def delete(
+        self, keys: list[ObjectKey], force: bool = False
+    ) -> dict[ObjectKey, L1Error]:
+        """Delete the given keys from L1 cache.
+
+        Deletes the resident object and reclaims the key's staging objects
+        whose write lock expired (all of them when ``force`` is True).
+
+        Args:
+            keys: The list of object keys to delete.
+            force: When True, delete even a read-locked key and discard its
+                live staging objects. This may free memory a concurrent
+                store/read still uses (same hazard as :meth:`clear` with
+                ``force=True``); use with care.
+
+        Returns:
+            A dictionary mapping each object key to an L1Error.
+
+        Errors:
+            KEY_NOT_EXIST: The key does not exist.
+            KEY_IS_LOCKED: The key is read-locked, or a live staging object
+                exists for it, so it cannot be deleted. Never returned when
+                ``force`` is True.
+        """
+        need_to_free: list[MemoryObj] = []
+        ret: dict[ObjectKey, L1Error] = {}
+        successful_keys: list[ObjectKey] = []
+        gone_keys: list[ObjectKey] = []
+
+        for key in keys:
+            entry = self._objects.get(key, None)
+            if entry is None and key not in self._staging:
+                ret[key] = L1Error.KEY_NOT_EXIST
+                continue
+
+            self._reclaim_staging(key, force)
+            if key in self._staging:
+                # A live reservation still pins the key.
+                ret[key] = L1Error.KEY_IS_LOCKED
+                continue
+            if entry is None:
+                # Only expired reservations existed; they are gone now.
+                ret[key] = L1Error.SUCCESS
+                gone_keys.append(key)
+                continue
+
+            locked = entry.read_lock.is_locked()
+            if locked and not force:
+                ret[key] = L1Error.KEY_IS_LOCKED
+                continue
+            if locked:
+                logger.warning("L1Manager: force-deleting locked key %s", key)
+
+            need_to_free.append(entry.memory_obj)
+            del self._objects[key]
+            self._prefetch_locked.pop(key, None)
+            ret[key] = L1Error.SUCCESS
+            successful_keys.append(key)
+
+        self._free_and_report_deleted(successful_keys, need_to_free)
+        self._report_staging_gone(gone_keys)
+        return ret
+
+    @l1_mgr_synchronized
+    def finish_write_and_delete(
+        self,
+        keys: list[ObjectKey],
+        tag: str = "",
+    ) -> dict[ObjectKey, L1Error]:
+        """Atomically finish write access and discard the staging objects.
+
+        Unlock and discard happen in one critical section, so no other
+        component can observe or lock the object in between. The staging
+        objects never become resident, and no write-finished notification is
+        emitted.
+
+        Args:
+            keys: The list of object keys whose staging objects to discard.
+            tag: The writer's tag passed to ``reserve_write``.
+
+        Returns:
+            A dictionary mapping each object key to an L1Error.
+
+        Errors:
+            KEY_NOT_EXIST: ``tag`` stages nothing for the key.
+            KEY_IN_WRONG_STATE: The staging object is not write-locked (its
+                reservation expired).
+        """
+        ret: dict[ObjectKey, L1Error] = {}
+        discarded: list[MemoryObj] = []
+        gone_keys: list[ObjectKey] = []
+
+        for key in keys:
+            err, entry = self._take_staging(key, tag, "finish_write_and_delete")
+            ret[key] = err
+            if err != L1Error.SUCCESS or entry is None:
+                continue
+            self._discard_or_quarantine_staging(key, tag, entry.memory_obj, discarded)
+            if key not in self._objects and key not in self._staging:
+                gone_keys.append(key)
+
+        self._memory_manager.free(discarded)
+        self._report_staging_gone(gone_keys)
+        return ret
+
+    def touch_keys(self, keys: list[ObjectKey]):
+        """Touch the given keys, marking the keys as accessed(retrieved or stored).
+
+        Args:
+            keys: The list of object keys to touch.
+        """
+        for listener in self._registered_listeners:
+            listener.on_l1_keys_accessed(keys)
+        if self._event_bus.has_subscribers(EventType.L1_KEYS_ACCESSED):
+            self._event_bus.publish(
+                Event(
+                    event_type=EventType.L1_KEYS_ACCESSED,
+                    metadata={"l1_tag": self._config.tag, "keys": keys},
+                )
+            )
+
+    @l1_mgr_synchronized
+    def clear(self, force: bool = False) -> None:
+        """Clear objects from L1 cache.
+
+        Args:
+            force: If True, clear ALL objects including read-locked ones and
+                every staging object. This may corrupt in-flight
+                store/prefetch operations. If False (default), only clear
+                unlocked resident objects and staging objects whose write
+                lock expired, keeping read-locked objects and live staging
+                objects intact.
+        """
+        if force:
+            staging_count = sum(len(per_tag) for per_tag in self._staging.values())
+            logger.warning(
+                "L1Manager: force-clearing all %d objects and %d staging objects "
+                "(including locked ones). This may corrupt in-flight "
+                "store/prefetch operations — use with caution.",
+                len(self._objects),
+                staging_count,
+            )
+            all_keys = list(self._objects.keys())
+            all_memory_objs = [entry.memory_obj for entry in self._objects.values()]
+            all_meta = [self._object_meta(obj) for obj in all_memory_objs]
+            self._memory_manager.free(all_memory_objs)
+            self._objects.clear()
+            self._prefetch_locked.clear()
+            for listener in self._registered_listeners:
+                listener.on_l1_keys_deleted_by_manager(all_keys)
+            self._event_bus.publish(
+                Event(
+                    event_type=EventType.L1_KEYS_EVICTED,
+                    metadata={
+                        "l1_tag": self._config.tag,
+                        "keys": all_keys,
+                        "meta": all_meta,
+                    },
+                )
+            )
+            cleared = set(all_keys)
+            staging_keys = [k for k in self._staging if k not in cleared]
+            for key in list(self._staging.keys()):
+                self._reclaim_staging(key, force=True)
+            self._report_staging_gone(staging_keys)
+            logger.info(
+                "L1Manager: cleared %d objects and %d staging objects, 0 remaining.",
+                len(all_keys),
+                staging_count,
+            )
+            return
+
+        keys_to_clear: list[ObjectKey] = []
+        objs_to_free: list[MemoryObj] = []
+        locked_count = 0
+
+        for key, entry in list(self._objects.items()):
+            if entry.read_lock.is_locked():
+                locked_count += 1
+                continue
+            keys_to_clear.append(key)
+            objs_to_free.append(entry.memory_obj)
+
+        for key in keys_to_clear:
+            del self._objects[key]
+            self._prefetch_locked.pop(key, None)
+
+        if keys_to_clear:
+            self._free_and_report_deleted(keys_to_clear, objs_to_free)
+
+        reclaimed_count = 0
+        gone_keys: list[ObjectKey] = []
+        for key in list(self._staging.keys()):
+            reclaimed = self._reclaim_staging(key, force=False)
+            reclaimed_count += reclaimed
+            if reclaimed and key not in self._staging and key not in self._objects:
+                gone_keys.append(key)
+        self._report_staging_gone(gone_keys)
+        staging_count = sum(len(per_tag) for per_tag in self._staging.values())
+
+        logger.info(
+            "L1Manager: cleared %d objects and %d expired staging objects, "
+            "%d locked objects and %d staging objects remaining.",
+            len(keys_to_clear),
+            reclaimed_count,
+            locked_count,
+            staging_count,
+        )
+
+    def is_key_evictable(self, key: ObjectKey) -> bool:
+        """Check if a key is eligible for eviction (not locked).
+
+        This method does NOT acquire the global L1Manager lock.
+        ``delete()`` will check again and safely reject a key
+        that became locked between the check and the actual deletion.
+
+        Args:
+            key: The object key to check.
+
+        Returns:
+            True if the key has a resident object that is not read-locked,
+            or a staging object whose write lock expired; False otherwise.
+        """
+        entry = self._objects.get(key, None)
+        if entry is not None and not entry.read_lock.is_locked():
+            return True
+        per_tag = self._staging.get(key, None)
+        if per_tag is None:
+            return False
+        # Snapshot: this runs without the manager lock.
+        return any(
+            not staged.write_lock.is_locked() for staged in list(per_tag.values())
+        )
+
+    def get_memory_usage(self) -> tuple[int, int]:
+        """Get the current memory usage of L1 cache.
+
+        Returns:
+            A tuple of (used_memory_bytes, total_memory_bytes).
+
+        Note:
+            In the future, we many want to make a "callback" based mechanism
+            via "L1ManagerListener" to notify the memory usage changes.
+        """
+        return self._memory_manager.get_memory_usage()
+
+    @l1_mgr_synchronized
+    def get_staging_memory_usage(self) -> int:
+        """Get the bytes currently held by staging objects.
+
+        Returns:
+            The total size in bytes of all write-reserved objects that have
+            not been admitted yet.
+
+        Note:
+            The value is part of :meth:`get_memory_usage`'s used bytes, not
+            in addition to it.
+        """
+        return self._staging_bytes
+
+    @l1_mgr_synchronized
+    def get_quarantined_memory_usage(self) -> int:
+        """Get the bytes held by quarantined staging objects.
+
+        Returns:
+            The total size in bytes of pinned staging objects withheld from the
+            allocator until :meth:`close` because an underlying transfer may
+            still be writing into them.
+
+        Note:
+            The value is part of :meth:`get_memory_usage`'s used bytes, not
+            in addition to it.
+        """
+        return self._quarantined_bytes
+
+    @l1_mgr_synchronized
+    def track_prefetch_locked(self, keys: list[ObjectKey]) -> None:
+        """Track resident, read-locked objects a prefetch holds for a request.
+
+        The prefetch controller tracks the L1 hits it locks and the objects
+        it loads from L2 for a request that has not consumed them yet.
+
+        An object stays tracked while it is resident and read-locked: until
+        the last reader finishes, the read TTL expires, or it leaves L1. Each
+        object is counted once, however many requests lock it.
+
+        Args:
+            keys: Keys of the locked objects. Keys that are not resident or
+                not read-locked are skipped.
+        """
+        for key in keys:
+            entry = self._objects.get(key, None)
+            if entry is not None and entry.read_lock.is_locked():
+                self._prefetch_locked[key] = entry
+
+    @l1_mgr_synchronized
+    def get_prefetch_locked_bytes(self) -> int:
+        """Get the bytes prefetch holds read-locked for unconsumed requests.
+
+        Returns:
+            The total size in bytes of the objects tracked by
+            :meth:`track_prefetch_locked` that are still resident and
+            read-locked. Part of :meth:`get_memory_usage`'s used bytes, and
+            disjoint from :meth:`get_staging_memory_usage`.
+        """
+        self._prefetch_locked = {
+            key: entry
+            for key, entry in self._prefetch_locked.items()
+            if self._objects.get(key, None) is entry and entry.read_lock.is_locked()
+        }
+        return sum(
+            entry.memory_obj.get_size() for entry in self._prefetch_locked.values()
+        )
+
+    def get_capacity_bytes(self) -> int:
+        """Return the current declared L1 capacity in bytes.
+
+        The base reports the boot-configured capacity; a medium whose
+        capacity changes at runtime overrides this.
+
+        Returns:
+            The usable capacity in bytes.
+        """
+        return self._boot_capacity_bytes
+
+    def get_l1_memory_desc(self) -> L1MemoryDesc | None:
+        """Describe the L1 memory buffer that L2 adapters and channels register.
+
+        Returns:
+            The descriptor of the underlying buffer, or None when the medium
+            has no registerable buffer.
+        """
+        return self._memory_manager.get_l1_memory_desc()
+
+    @property
+    def config(self) -> L1ManagerConfig:
+        """Return this manager's backend and lifetime configuration."""
+        return self._config
+
+    def close(self) -> None:
+        """Free every object, close the memory manager and drop the gauge target."""
+        with self._lock:
+            all_memory_objs = [entry.memory_obj for entry in self._objects.values()]
+            for per_tag in self._staging.values():
+                all_memory_objs.extend(staged.memory_obj for staged in per_tag.values())
+            if self._quarantined_objects:
+                logger.info(
+                    "L1Manager: releasing %d quarantined object(s) (%d bytes) on close",
+                    len(self._quarantined_objects),
+                    self._quarantined_bytes,
+                )
+            all_memory_objs.extend(self._quarantined_objects)
+            self._memory_manager.free(all_memory_objs)
+            self._objects.clear()
+            self._staging.clear()
+            self._staging_bytes = 0
+            self._prefetch_locked.clear()
+            self._quarantined_objects.clear()
+            self._quarantined_bytes = 0
+
+        self._memory_manager.close()
+        with BaseL1Manager._gauge_lock:
+            BaseL1Manager._gauge_targets.pop(self._l1_manager_id, None)
+
+    # Status reporting
+    @l1_mgr_synchronized
+    def report_status(self) -> dict:
+        """Return a status dict describing L1 cache state.
+
+        ``total_object_count`` covers resident and staging objects;
+        ``staging_object_count`` / ``staging_bytes`` report the staging
+        subset and ``write_locked_count`` the live reservations among them.
+        """
+        read_locked = 0
+        temporary = 0
+        for entry in self._objects.values():
+            if entry.read_lock.is_locked():
+                read_locked += 1
+            if entry.is_temporary:
+                temporary += 1
+        staging = 0
+        write_locked = 0
+        for per_tag in self._staging.values():
+            staging += len(per_tag)
+            for staged in per_tag.values():
+                if staged.write_lock.is_locked():
+                    write_locked += 1
+                if staged.is_temporary:
+                    temporary += 1
+        used, total = self._memory_manager.get_memory_usage()
+        # ``memory_total_bytes`` is what the allocator currently backs (the
+        # grown heap on the lazy tier). ``memory_configured_bytes`` is the
+        # current declared capacity.
+        return {
+            "is_healthy": self._memory_manager.memcheck(),
+            "total_object_count": len(self._objects) + staging,
+            "write_locked_count": write_locked,
+            "read_locked_count": read_locked,
+            "temporary_count": temporary,
+            "staging_object_count": staging,
+            "staging_bytes": self._staging_bytes,
+            "quarantined_object_count": len(self._quarantined_objects),
+            "quarantined_bytes": self._quarantined_bytes,
+            "memory_used_bytes": used,
+            "memory_total_bytes": total,
+            "memory_configured_bytes": self.get_capacity_bytes(),
+            "backend": self.backend_type.value,
+            "memory_usage_ratio": used / total if total > 0 else 0.0,
+            "write_ttl_seconds": self._write_ttl_seconds,
+            "read_ttl_seconds": self._read_ttl_seconds,
+        }
+
+    # Debugging APIs
+    @l1_mgr_synchronized
+    def get_object_state(self, key: ObjectKey) -> L1ObjectState | None:
+        """Get the internal state of the resident object with the given key.
+
+        Staging objects are not reported here.
+
+        Args:
+            key: The object key.
+
+        Returns:
+            The L1ObjectState if the object exists, None otherwise.
+        """
+        return self._objects.get(key, None)
+
+    @l1_mgr_synchronized
+    def memcheck(self) -> bool:
+        """Perform memory check for L1 cache."""
+        mem_check_result = self._memory_manager.memcheck()
+
+        # Log the locked objects for debugging
+        num_read_locked = sum(
+            1 for entry in self._objects.values() if entry.read_lock.is_locked()
+        )
+        num_staging = sum(len(per_tag) for per_tag in self._staging.values())
+
+        logger.info(
+            "L1Manager memcheck: total objects = %d, read-locked = %d, "
+            "staging = %d (%d bytes), quarantined = %d (%d bytes)",
+            len(self._objects),
+            num_read_locked,
+            num_staging,
+            self._staging_bytes,
+            len(self._quarantined_objects),
+            self._quarantined_bytes,
+        )
+        return mem_check_result
+
+    # Private helpers
+
+    def _get_staging(self, key: ObjectKey, tag: str) -> L1ObjectState | None:
+        """Return ``tag``'s staging object for ``key``, or None."""
+        per_tag = self._staging.get(key, None)
+        if per_tag is None:
+            return None
+        return per_tag.get(tag, None)
+
+    def _put_staging(self, key: ObjectKey, tag: str, entry: L1ObjectState) -> None:
+        """Store ``entry`` as ``tag``'s staging object for ``key``."""
+        self._staging.setdefault(key, {})[tag] = entry
+        entry.staging_charge = entry.memory_obj.get_size()
+        self._staging_bytes += entry.staging_charge
+
+    def _pop_staging(self, key: ObjectKey, tag: str) -> L1ObjectState:
+        """Remove and return ``tag``'s staging object for ``key``.
+
+        The caller must have checked that it exists.
+        """
+        per_tag = self._staging[key]
+        entry = per_tag.pop(tag)
+        if not per_tag:
+            del self._staging[key]
+        self._staging_bytes -= entry.staging_charge
+        entry.staging_charge = 0
+        return entry
+
+    def _take_staging(
+        self,
+        key: ObjectKey,
+        tag: str,
+        op: str,
+    ) -> tuple[L1Error, "L1ObjectState | None"]:
+        """Unlock and remove ``tag``'s staging object for ``key``.
+
+        Args:
+            key: The object key.
+            tag: The writer's tag.
+            op: Operation name used in the wrong-state warning logs.
+
+        Returns:
+            (SUCCESS, entry) with the entry removed from the staging table;
+            (KEY_NOT_EXIST, None) when ``tag`` stages nothing for ``key``;
+            (KEY_IN_WRONG_STATE, None) when the reservation's write lock
+            expired (the object stays staged for eviction to reclaim).
+        """
+        staged = self._get_staging(key, tag)
+        if staged is None:
+            return L1Error.KEY_NOT_EXIST, None
+
+        if not staged.write_lock.is_locked():
+            logger.warning(
+                "L1Manager: %s on key %s (tag %r) whose write reservation "
+                "expired, potential inconsistent data might be written",
+                op,
+                key,
+                tag,
+            )
+            return L1Error.KEY_IN_WRONG_STATE, None
+
+        staged.write_lock.unlock()
+        return L1Error.SUCCESS, self._pop_staging(key, tag)
+
+    def _discard_or_quarantine_staging(
+        self,
+        key: ObjectKey,
+        tag: str,
+        memory_obj: MemoryObj,
+        discarded: list[MemoryObj],
+        *,
+        log_discard: bool = True,
+    ) -> None:
+        """Queue an unpinned staging object for free, or quarantine a pinned one."""
+        try:
+            is_pinned = memory_obj.is_pinned is True
+        except NotImplementedError:
+            is_pinned = False
+        if is_pinned:
+            obj_bytes = memory_obj.get_size()
+            self._quarantined_objects.append(memory_obj)
+            self._quarantined_bytes += obj_bytes
+            logger.error(
+                "L1Manager: keeping pinned staging object for key %s (tag %r, "
+                "%d bytes) out of allocator due to undrained transfer "
+                "(total quarantined: %d object(s), %d bytes)",
+                key,
+                tag,
+                obj_bytes,
+                len(self._quarantined_objects),
+                self._quarantined_bytes,
+            )
+            return
+        if log_discard:
+            logger.debug(
+                "L1Manager: discarding staging object for key %s (tag %r)",
+                key,
+                tag,
+            )
+        discarded.append(memory_obj)
+
+    def _reclaim_staging(self, key: ObjectKey, force: bool) -> int:
+        """Free ``key``'s staging objects whose write lock expired.
+
+        Args:
+            key: The object key.
+            force: When True, free live (still write-locked) staging objects
+                too, with a warning.
+
+        Returns:
+            The number of staging objects reclaimed.
+        """
+        per_tag = self._staging.get(key, None)
+        if per_tag is None:
+            return 0
+        freed: list[MemoryObj] = []
+        reclaimed = 0
+        for tag, staged in list(per_tag.items()):
+            if staged.write_lock.is_locked():
+                if not force:
+                    continue
+                logger.warning(
+                    "L1Manager: force-discarding live staging object %s (tag %r)",
+                    key,
+                    tag,
+                )
+            else:
+                logger.debug(
+                    "L1Manager: reclaiming expired staging object %s (tag %r)",
+                    key,
+                    tag,
+                )
+            staged_obj = self._pop_staging(key, tag).memory_obj
+            self._discard_or_quarantine_staging(
+                key, tag, staged_obj, freed, log_discard=False
+            )
+            reclaimed += 1
+        self._memory_manager.free(freed)
+        return reclaimed
+
+    def _report_read_reserved(self, keys: list[ObjectKey]) -> None:
+        """Notify listeners and the event bus that ``keys`` got read locks."""
+        for listener in self._registered_listeners:
+            listener.on_l1_keys_reserved_read(keys)
+        self._event_bus.publish(
+            Event(
+                event_type=EventType.L1_READ_RESERVED,
+                metadata={"l1_tag": self._config.tag, "keys": keys},
+            )
+        )
+
+    def _report_staging_gone(self, keys: list[ObjectKey]) -> None:
+        """Tell listeners that ``keys`` left L1 without ever becoming resident.
+
+        Note:
+            No event is published: nothing readable was evicted.
+        """
+        if not keys:
+            return
+        for listener in self._registered_listeners:
+            listener.on_l1_keys_deleted_by_manager(keys)
+
+    def _free_and_report_deleted(
+        self,
+        keys: list[ObjectKey],
+        objs: list[MemoryObj],
+    ) -> None:
+        """Free ``objs`` and report ``keys`` as deleted to listeners and
+        the event bus."""
+        freed_meta = [self._object_meta(obj) for obj in objs]
+        self._memory_manager.free(objs)
+
+        for listener in self._registered_listeners:
+            listener.on_l1_keys_deleted_by_manager(keys)
+        self._event_bus.publish(
+            Event(
+                event_type=EventType.L1_KEYS_EVICTED,
+                metadata={"l1_tag": self._config.tag, "keys": keys, "meta": freed_meta},
+            )
+        )
+
+    def _object_meta(self, memory_obj: MemoryObj) -> L1ObjectMeta:
+        """Build the listener-facing metadata for one resident object."""
+        return L1ObjectMeta(size_bytes=memory_obj.get_size(), backend=self.backend_type)
+
+    @classmethod
+    def _observations(
+        cls, value: Callable[["BaseL1Manager"], int | float]
+    ) -> list[tuple[int | float, dict[str, object]]]:
+        """Snapshot ``value`` for every live manager, tagged by L1 tag and medium."""
+        with BaseL1Manager._gauge_lock:
+            managers = list(BaseL1Manager._gauge_targets.values())
+        return [
+            (value(m), {"l1_tag": m.config.tag, "backend": m.backend_type.value})
+            for m in managers
+        ]
+
+
+# File: api.py
+# SPDX-License-Identifier: Apache-2.0
+"""
+Defines the data structures that will be used by the
+distributed storage manager public functions
+
+Could be implemented by native code in the future
+"""
+
+# Standard
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Literal, get_args
+import enum
+
+# First Party
+from lmcache.v1.common.api import MemoryLayoutDesc as MemoryLayoutDesc
+from lmcache.v1.common.attn_window import AttnWindowDesc
+from lmcache.v1.common.frozen_dict import freeze_dict
+from lmcache.v1.common.identity import ObjectKeyIdentity as ObjectKeyIdentity
+from lmcache.v1.common.identity import validate_identity_tags as validate_identity_tags
+from lmcache.v1.common.logging import init_logger
+
+if TYPE_CHECKING:
+    # First Party
+    from lmcache.lmcache_native import Bitmap
+    from lmcache.v1.common.custom_types import IPCCacheServerKey
+
+logger = init_logger(__name__)
+
+_OBJECT_KEY_HASH_ATTR = "_hash_value"
+"""Instance attribute holding an ``ObjectKey``'s hash once computed."""
+
+CHUNK_SIZE_TAG = "chunk_size"
+"""Identity tag containing an object's effective full chunk size."""
+
+FetchingPolicy = Literal["prefix", "full", "whole_chunk"]
+"""Which found objects a prefetch loads and reports.
+
+``"prefix"`` -- only fetch the prefix hit and discard all non-prefix hits.
+
+``"full"`` -- fetch all of the hit chunks, no matter whether they are in the
+prefix or not. Key groups are independent: a chunk found in one key group is
+fetched even when another key group misses it.
+
+``"whole_chunk"`` -- like ``"full"``, but fetch a chunk only when every key
+group holds it. For callers that need all key groups of a chunk at once (a
+blended chunk): a chunk some key group misses, or cannot stage in L1, is
+dropped before it costs an L2 read.
+"""
+
+FULL_ATTENTION_WINDOW_CHUNKS = -1
+"""``GroupedObjectKeys.sliding_window_size`` value for a full-attention object
+group: serving a prefix needs every chunk of it present."""
+
+_VALID_FETCHING_POLICIES = frozenset(get_args(FetchingPolicy))
+
+UNFULL_CHUNK_ATTRIBUTE = "_lmcache_internal.unfull_chunk"
+"""``extra_attributes`` flag on the key of an unfull chunk (the trailing
+partial chunk of a prompt); see :func:`is_unfull_chunk` and
+:func:`is_l1_only`."""
+
+
+def _lookup_kv_ranks(
+    ipc_key: "IPCCacheServerKey", tp_replicas: int, dcp_shards: int
+) -> list[int]:
+    """The kv ranks an IPC key addresses, in rank order.
+
+    A key without a ``worker_id`` (a lookup) fans out to every worker of its
+    world size; a worker-specific key addresses that worker's shard only.
+    ``tp_replicas`` consecutive workers hold the same group, split into
+    ``dcp_shards`` token shards: worker ``w`` holds shard ``w % dcp_shards``.
+    Each shard is keyed by the first of those consecutive workers that holds
+    it, so a lookup addresses ``dcp_shards`` ranks per ``tp_replicas``
+    workers and a worker key the rank of its own shard. ``(1, 1)`` is the
+    per-rank layout.
+    """
+    if ipc_key.worker_id is None:
+        # For look up request, we want to expand to all workers
+        # TODO (ApostaC): include local world size/rank info
+        # in the future once it's in IPCCacheServerKey
+        worker_ids = get_kv_worker_ids(ipc_key.world_size, tp_replicas, dcp_shards)
+    else:
+        w = ipc_key.worker_id
+        worker_ids = [w - w % tp_replicas + w % dcp_shards]
+    return [
+        ObjectKey.ComputeKVRank(
+            world_size=ipc_key.world_size,
+            global_rank=worker_id,
+            local_world_size=ipc_key.world_size,
+            local_rank=worker_id,
+        )
+        for worker_id in worker_ids
+    ]
+
+
+def _get_object_identity_tags(
+    request_configs: Mapping[str, object] | None,
+    chunk_size: int | None,
+) -> Mapping[str, str]:
+    """Return request tags plus the internal unfull-chunk namespace."""
+    tags = get_request_tags(request_configs)
+    if chunk_size is None:
+        return tags
+    return freeze_dict({**tags, CHUNK_SIZE_TAG: str(chunk_size)}, sort_keys=True)
+
+
+class Tier(str, enum.Enum):
+    """A cache tier.
+
+    Subclasses ``str`` so it validates from / compares equal to the bare wire
+    value (``Tier.L2 == "l2"``) and serializes as that value. ``ALL`` is only
+    valid for operations that explicitly support multiple tiers.
+    """
+
+    L1 = "l1"
+    L2 = "l2"
+    ALL = "all"
+
+
+class L1BackendType(str, enum.Enum):
+    """The storage medium backing the L1 tier (a closed set, unlike L2
+    backends, which are an open adapter-type registry).
+
+    Subclasses ``str`` so it compares equal to and serializes as the bare
+    wire value (``L1BackendType.DRAM == "dram"``).
+    """
+
+    DRAM = "dram"
+    DEVDAX = "devdax"
+    GDS = "gds"
+
+
+class MemorySegment(str, enum.Enum):
+    """The kind of memory or storage that holds an L1's or L2's bytes.
+
+    Note:
+        Only for prefetch target filtering and L1-L2 affinity. Any other
+        use needs agreement from @ApostaC first.
+    """
+
+    VRAM = "vram"
+    """GPU memory. Reserved for GDS/GDR L2 adapters; nothing reports it yet."""
+
+    DRAM = "dram"
+    """Host CPU memory."""
+
+    CXL = "cxl"
+    """CXL memory mapped through Device-DAX."""
+
+    GDS = "gds"
+    """NVMe storage accessed through GPUDirect Storage."""
+
+    STORAGE = "storage"
+    """Any other storage medium."""
+
+
+class MemoryResidency(str, enum.Enum):
+    """Where the bytes of an L1 or L2 reside relative to this host.
+
+    Note:
+        Only for prefetch target filtering and L1-L2 affinity. Any other
+        use needs agreement from @ApostaC first.
+    """
+
+    LOCAL = "local"
+    """The bytes reside on this host."""
+
+    REMOTE = "remote"
+    """The bytes reside elsewhere, or in a domain shared with other hosts."""
+
+    SHADOW = "shadow"
+    """The bytes reside elsewhere, owned by a remote host and leased by the
+    local host. Unlike LOCAL and REMOTE, the objects carry no tensor: readers
+    read the bytes into a device region of their own."""
+
+
+@dataclass(frozen=True)
+class MemoryTags:
+    """The intrinsic memory properties of an L1 manager or an L2 adapter.
+
+    Note:
+        Only for prefetch target filtering and L1-L2 affinity. Any other
+        use needs agreement from @ApostaC first. Tags are compared by exact
+        equality.
+    """
+
+    segment: MemorySegment
+    """The kind of memory or storage that holds the bytes."""
+
+    residency: MemoryResidency
+    """Where the bytes reside relative to this host."""
+
+
+@dataclass(frozen=True)
+class ShardReplicationDesc:
+    """Per object group, how one chunk's KV is spread over the kv ranks.
+
+    ``group_tp_replicas[g]`` consecutive kv ranks (one tensor-parallel group)
+    hold identical copies of object group ``g``, so they store it once; ``1``
+    stores the group per rank. Under decode context parallelism those ranks
+    hold ``group_dcp_shards[g]`` token shards instead of full copies, rank
+    ``w`` holding shard ``w % group_dcp_shards[g]``. Both tuples are indexed
+    by object group and are empty when no group is replicated, the default.
+
+    Examples, for one chunk of object group ``0`` with 8 kv ranks:
+
+    - ``ShardReplicationDesc()``: every rank holds its own shard. 8 objects, keyed
+      by ranks 0..7, each read by 1 worker.
+    - ``ShardReplicationDesc((8,), (1,))``: a model whose group is replicated on
+      every rank (multi-head latent attention). 1 object, keyed by rank 0,
+      read by 8 workers.
+    - ``ShardReplicationDesc((8,), (2,))``: the same model under DCP=2. 2 objects,
+      keyed by ranks 0 and 1, each read by 4 workers.
+    - ``ShardReplicationDesc((8,), (8,))``: DCP=8. 8 objects, keyed by ranks 0..7,
+      each read by 1 worker.
+    - ``ShardReplicationDesc((8, 1), (2, 1))``: a hybrid model whose object group
+      ``1`` is head-sharded: group ``0`` as in the DCP=2 row, group ``1`` as
+      in the first row.
+    """
+
+    group_tp_replicas: tuple[int, ...] = ()
+    group_dcp_shards: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.group_dcp_shards and len(self.group_dcp_shards) != len(
+            self.group_tp_replicas
+        ):
+            raise ValueError(
+                f"ShardReplicationDesc: group_dcp_shards has "
+                f"{len(self.group_dcp_shards)} entries but group_tp_replicas "
+                f"has {len(self.group_tp_replicas)}"
+            )
+
+    @property
+    def num_object_groups(self) -> int:
+        """Object groups described; ``0`` for the no-replication default."""
+        return len(self.group_tp_replicas)
+
+    def tp_replicas(self, object_group_idx: int) -> int:
+        """Consecutive kv ranks holding identical copies of the group; 1 when
+        the group is stored per rank."""
+        if not self.group_tp_replicas:
+            return 1
+        return self.group_tp_replicas[object_group_idx]
+
+    def dcp_shards(self, object_group_idx: int) -> int:
+        """Token shards the group's ``tp_replicas`` consecutive ranks are
+        split into; 1 without DCP."""
+        if not self.group_dcp_shards:
+            return 1
+        return self.group_dcp_shards[object_group_idx]
+
+    def num_kv_readers(self, object_group_idx: int) -> int:
+        """Workers that retrieve one object of the group: the ranks sharing
+        one token shard, ``tp_replicas // dcp_shards`` (8 for TP=8 DCP=1, 4
+        for TP=8 DCP=2); 1 for a group stored per rank."""
+        return max(
+            1, self.tp_replicas(object_group_idx) // self.dcp_shards(object_group_idx)
+        )
+
+
+DEFAULT_SHARD_REPLICATION_DESC = ShardReplicationDesc()
+"""Every object group stored per rank; the default when a registration
+replicates nothing."""
+
+
+class PrefetchLockMode(enum.Enum):
+    """Whether a prefetch read-locks the objects it makes resident.
+
+    ``LOCK`` -- the prefetched objects are read-locked until the caller
+    releases them.
+
+    ``NO_LOCK`` -- the prefetched objects are left resident and unlocked
+    (immediately evictable).
+    """
+
+    LOCK = enum.auto()
+    NO_LOCK = enum.auto()
+
+
+class PrefetchPriority(enum.Enum):
+    """The order in which waiting prefetch requests are admitted.
+
+    ``NORMAL`` -- waits in arrival order under the in-flight watermark.
+
+    ``HIGH`` -- for a later leg of an admitted lookup (e.g. the CacheBlend
+    sparse leg). No ``NORMAL`` request starts while a ``HIGH`` one waits, so
+    new lookups cannot take the budget an admitted lookup needs to finish.
+    """
+
+    NORMAL = enum.auto()
+    HIGH = enum.auto()
+
+
+@dataclass(frozen=True)
+class ModuleMemoryCapacity:
+    """One compartment's declared capacity: an L1 medium or an L2 adapter.
+
+    Keyed on the same ``(tier, backend)`` axis cache events use.
+
+    Attributes:
+        tier: ``Tier.L1`` or ``Tier.L2``.
+        backend: Medium within the tier (``"dram"``, ``"devdax"``,
+            ``"gds"``, or an L2 adapter type such as ``"s3"``).
+        capacity_bytes: Declared usable capacity. ``0`` means undeclared --
+            reported as unknown, not as full.
+        shared: Set when instances mount this pool, so its capacity must
+            not be summed across them.
+    """
+
+    tier: "Tier"
+    backend: str
+    capacity_bytes: int
+    shared: bool = False
+
+
+@dataclass(frozen=True)
+class CapacitySnapshot:
+    """This server's memory capacities at one point in time.
+
+    Carries no revision: the cache-event subscriber numbers declarations as
+    it emits them, on the single event-bus drain thread, so the number and
+    the topology it labels cannot come apart.
+
+    Attributes:
+        modules: One entry per memory compartment.
+    """
+
+    modules: tuple["ModuleMemoryCapacity", ...]
+
+
+@dataclass(frozen=True, init=False)
+class ObjectKey:
+    """
+    The unique identifier for an object in the distributed storage manager
+    """
+
+    identity: ObjectKeyIdentity
+
+    extra_attributes: dict[str, object] = field(
+        default_factory=dict, compare=False, repr=False
+    )
+    """Request-scoped metadata exposed to L2 adapters.
+
+    This field is excluded from equality, hashing, and ``repr``.
+    Upstream modules may enrich it before dispatch.
+    L1 managers and L2 adapters should not mutate it.
+    """
+
+    def __init__(
+        self,
+        chunk_hash: bytes | None = None,
+        model_name: str | None = None,
+        kv_rank: int | None = None,
+        object_group_id: int | None = None,
+        cache_salt: str | None = None,
+        *,
+        identity: ObjectKeyIdentity | None = None,
+        extra_attributes: dict[str, object] | None = None,
+        tags: Mapping[str, str] | None = None,
+    ) -> None:
+        """Build a key from its identity or the existing flat constructor.
+
+        Explicit flat fields override the supplied identity. This also retains
+        ``dataclasses.replace(key, object_group_id=...)`` and other flat field
+        replacements used by existing consumers.
+
+        Args:
+            chunk_hash: Content hash; required without ``identity``.
+            model_name: Model name; required without ``identity``.
+            kv_rank: Packed KV rank; required without ``identity``.
+            object_group_id: Object group; defaults to 0 without an identity.
+            cache_salt: Isolation salt; defaults to empty without an identity.
+            identity: Immutable identity providing fields not supplied explicitly.
+            extra_attributes: Request-scoped metadata exposed to L2 adapters,
+                shallow-copied so the key can be enriched independently.
+            tags: Additional matching dimensions for the flat constructor.
+
+        Raises:
+            TypeError: A required flat field is missing without ``identity``.
+            ValueError: An identity field violates its invariant.
+        """
+        if identity is None:
+            if chunk_hash is None or model_name is None or kv_rank is None:
+                raise TypeError("chunk_hash, model_name and kv_rank are required")
+            identity = ObjectKeyIdentity(
+                chunk_hash=chunk_hash,
+                model_name=model_name,
+                kv_rank=kv_rank,
+                object_group_id=object_group_id if object_group_id is not None else 0,
+                cache_salt=cache_salt if cache_salt is not None else "",
+                tags=tags if tags is not None else {},
+            )
+        elif (
+            chunk_hash is not None
+            or model_name is not None
+            or kv_rank is not None
+            or object_group_id is not None
+            or cache_salt is not None
+            or tags is not None
+        ):
+            identity = replace(
+                identity,
+                chunk_hash=chunk_hash
+                if chunk_hash is not None
+                else identity.chunk_hash,
+                model_name=model_name
+                if model_name is not None
+                else identity.model_name,
+                kv_rank=kv_rank if kv_rank is not None else identity.kv_rank,
+                object_group_id=(
+                    object_group_id
+                    if object_group_id is not None
+                    else identity.object_group_id
+                ),
+                cache_salt=cache_salt
+                if cache_salt is not None
+                else identity.cache_salt,
+                tags=tags if tags is not None else identity.tags,
+            )
+        object.__setattr__(self, "identity", identity)
+        object.__setattr__(
+            self,
+            "extra_attributes",
+            dict(extra_attributes) if extra_attributes is not None else {},
+        )
+
+    def __hash__(self) -> int:
+        """Hash the identity, computing it at most once per object.
+
+        Returns:
+            The hash of ``identity``; ``extra_attributes`` never contributes.
+
+        Note:
+            The value is kept as a non-field instance attribute, so it stays
+            out of ``repr``, equality, ``dataclasses.fields`` and msgspec
+            encoding. It is set lazily because msgspec decoding bypasses
+            ``__init__``.
+        """
+        # A miss is the common first call, so avoid raising KeyError for it.
+        value = self.__dict__.get(_OBJECT_KEY_HASH_ATTR)
+        if value is None:
+            value = hash(self.identity)
+            self.__dict__[_OBJECT_KEY_HASH_ATTR] = value
+        return value
+
+    def __getstate__(self) -> dict[str, object]:
+        """Return the pickling and copying state without the kept hash.
+
+        Returns:
+            The instance attributes except the kept hash value.
+
+        Note:
+            ``str`` and ``bytes`` hashes differ between processes, so a kept
+            hash must never travel with a pickled key.
+        """
+        state = dict(self.__dict__)
+        state.pop(_OBJECT_KEY_HASH_ATTR, None)
+        return state
+
+    @property
+    def chunk_hash(self) -> bytes:
+        """Read chunk_hash from the identity."""
+        return self.identity.chunk_hash
+
+    @property
+    def model_name(self) -> str:
+        """Read model_name from the identity."""
+        return self.identity.model_name
+
+    @property
+    def cache_salt(self) -> str:
+        """Read cache_salt from the identity."""
+        return self.identity.cache_salt
+
+    @property
+    def kv_rank(self) -> int:
+        """Read kv_rank from the identity."""
+        return self.identity.kv_rank
+
+    @property
+    def object_group_id(self) -> int:
+        """Read object_group_id from the identity."""
+        return self.identity.object_group_id
+
+    def to_encoded_object_key(self) -> "EncodedObjectKey":
+        """Return the JSON-safe :class:`EncodedObjectKey` projection."""
+        return EncodedObjectKey(
+            chunk_hash_hex=self.chunk_hash.hex(),
+            model_name=self.model_name,
+            kv_rank=self.kv_rank,
+            object_group_id=self.object_group_id,
+            cache_salt=self.cache_salt,
+            tags=self.identity.tags,
+        )
+
+    @staticmethod
+    def IntHash2Bytes(chunk_hash: int) -> bytes:
+        # NOTE: this is only used by tests
+        return chunk_hash.to_bytes(4, byteorder="big")
+
+    @staticmethod
+    def Bytes2IntHash(chunk_hash: bytes) -> int:
+        # NOTE: this is only used by tests
+        return int.from_bytes(chunk_hash, byteorder="big") & ((1 << 64) - 1)
+
+    @staticmethod
+    def ComputeKVRank(
+        world_size: int,
+        global_rank: int,
+        local_world_size: int,
+        local_rank: int,
+    ) -> int:
+        """
+        Compute the kv_rank from world_size and worker_id
+
+        Args:
+            world_size (int): The total number of workers (include TP + PP)
+            global_rank (int): The global worker id (from 0 to world_size - 1)
+            local_world_size (int): The local world size (for local node),
+                should NOT be greater than 8
+            local_rank (int): The local world rank (for local node)
+
+        Returns:
+            The special KV rank (bitmap) used by the objectkey
+
+        Example:
+            In the case of TP=4, PP=2, the TP worker 1 on node 1 has:
+            - world_size = 8
+            - global_rank = 5
+            - local_world_size = 4
+            - local_rank = 1
+
+            The output KV rank is the bitmap:
+            +--head--+
+            |00000000|
+            |00000000|
+            |00000000|
+            |00000000| layers
+            |00001100|
+            |00001100|
+            |00001100|
+            |00001100|
+            +--------+
+        """
+        # TODO(ApostaC): in the long run, we want to have the above bitmap based
+        # representation for asymmetric parallelism (e.g., sharing across different
+        # TP/PP settings).
+        # For now, let's have a simple implementation that just
+        # differentiate between different parallel setups
+
+        # For each number, we use 8-bit, and pack them together
+        return (
+            (world_size << 24)
+            | (global_rank << 16)
+            | (local_world_size << 8)
+            | local_rank
+        )
+
+    @staticmethod
+    def WorldSizeFromKVRank(kv_rank: int) -> int:
+        """Recover the world size :meth:`ComputeKVRank` packed into a rank.
+
+        Args:
+            kv_rank: A ``kv_rank`` produced by :meth:`ComputeKVRank`.
+
+        Returns:
+            The parallel setup's world size (TP x PP).
+        """
+        return (kv_rank >> 24) & 0xFF
+
+
+@dataclass(frozen=True)
+class EncodedObjectKey:
+    """JSON-safe wire form of :class:`ObjectKey` — ``chunk_hash`` is
+    hex-encoded; other fields are preserved verbatim."""
+
+    chunk_hash_hex: str
+    """Hex-encoded ``ObjectKey.chunk_hash``."""
+
+    model_name: str
+    kv_rank: int
+
+    object_group_id: int = 0
+    """Defaults to ``0`` so pre-``object_group_id`` wire payloads still
+    deserialize."""
+
+    cache_salt: str = ""
+    tags: Mapping[str, str] = field(default_factory=dict)
+    """Canonical matching tags that participate in object identity."""
+
+    def __post_init__(self) -> None:
+        validate_identity_tags(self.tags)
+        object.__setattr__(self, "tags", freeze_dict(self.tags, sort_keys=True))
+
+    def to_object_key(self) -> ObjectKey:
+        """Recover the corresponding :class:`ObjectKey`.
+
+        Raises:
+            ValueError: ``chunk_hash_hex`` is not valid hex, or one of
+                :class:`ObjectKey`'s field invariants is violated.
+        """
+        return ObjectKey(
+            chunk_hash=bytes.fromhex(self.chunk_hash_hex),
+            model_name=self.model_name,
+            kv_rank=self.kv_rank,
+            object_group_id=self.object_group_id,
+            cache_salt=self.cache_salt,
+            tags=self.tags,
+        )
+
+
+@dataclass(frozen=True)
+class KeyEntry:
+    """One entry in a :class:`KeyListPage` including the encoded object
+    key and its object size."""
+
+    key: EncodedObjectKey
+    size_bytes: int
+
+
+@dataclass(frozen=True)
+class KeyListPage:
+    """A page of keys returned by ``L2AdapterInterface.list_l2_keys``."""
+
+    entries: tuple[KeyEntry, ...]
+    """The keys in the current page."""
+
+    next_page_token: str | None
+    """``None`` means this is the last page. Otherwise pass the token
+    verbatim to the next call to fetch the next page."""
+
+
+@dataclass(frozen=True)
+class GroupedObjectKeys:
+    """The object keys of one ``(object group, kv rank)`` row of a prefetch.
+
+    Attributes:
+        keys: Chunk-ordered object keys in this ``(object group, kv rank)``
+            group (one row of the request).
+        object_group_id: The object group these keys belong to.
+        layout_desc: Memory layout of this object group's objects.
+        sliding_window_size: Number of trailing prefix chunks this object group
+            needs present to serve a prefix: ``FULL_ATTENTION_WINDOW_CHUNKS``
+            (``-1``) for full attention, ``w >= 1`` for a sliding window of
+            ``w`` chunks (``1`` for recurrent state).
+        num_kv_readers: Read locks to take per object of this row -- one per
+            reader that will retrieve it. Ignored under ``NO_LOCK``.
+
+    Note:
+        ``keys[i]`` is the object covering tokens
+        ``[i * chunk_size, (i + 1) * chunk_size)`` of the request for this
+        object group on this kv rank, so a key's index is its chunk index.
+    """
+
+    keys: list[ObjectKey]
+    object_group_id: int
+    layout_desc: MemoryLayoutDesc
+    sliding_window_size: int = FULL_ATTENTION_WINDOW_CHUNKS
+    num_kv_readers: int = 1
+
+    def __post_init__(self) -> None:
+        if self.sliding_window_size == 0 or self.sliding_window_size < -1:
+            raise ValueError(
+                "GroupedObjectKeys: sliding_window_size must be -1 (full attention) "
+                f"or >= 1 chunk, got {self.sliding_window_size}"
+            )
+        if self.num_kv_readers < 1:
+            raise ValueError(
+                f"GroupedObjectKeys: num_kv_readers={self.num_kv_readers} "
+                "must be >= 1 (read locks per object)"
+            )
+
+
+@dataclass(frozen=True)
+class PrefetchTaskSpec:
+    """A prefetch request: which objects to make resident in L1, and how.
+
+    Attributes:
+        key_groups: One :class:`GroupedObjectKeys` row per ``(object group, kv
+            rank)``, each carrying its own ``num_kv_readers``.
+        fetching_policy: See :data:`FetchingPolicy`.
+        lock_mode: See :class:`PrefetchLockMode`.
+        allowed_l1_memory_tags: Memory tags of the L1 managers whose resident
+            objects count as hits. ``None`` allows every L1 manager; an empty
+            set allows none.
+        allowed_l2_memory_tags: Memory tags of the L2 adapters to look up and
+            load from. ``None`` allows every L2 adapter; an empty set allows
+            none.
+        priority: See :class:`PrefetchPriority`.
+        held_bytes: L1 bytes the caller's lookup already holds read-locked
+            from an earlier leg. They are not counted against this request,
+            since they stay locked until it has run.
+
+    Note:
+        Every key group holds the same number of keys (``group_size``). The
+        groups may be listed in any order; the prefetch result is reported
+        per group, in the same order as ``key_groups``.
+
+        Objects loaded from an L2 adapter land in that adapter's affinity L1
+        manager even when its tags are not in ``allowed_l1_memory_tags``. A
+        key already resident there cannot be loaded again and is a miss.
+    """
+
+    key_groups: list[GroupedObjectKeys]
+    fetching_policy: FetchingPolicy = "prefix"
+    lock_mode: PrefetchLockMode = PrefetchLockMode.LOCK
+    allowed_l1_memory_tags: frozenset[MemoryTags] | None = None
+    allowed_l2_memory_tags: frozenset[MemoryTags] | None = None
+    priority: PrefetchPriority = PrefetchPriority.NORMAL
+    held_bytes: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.key_groups:
+            raise ValueError("PrefetchTaskSpec: key_groups must not be empty")
+        if self.fetching_policy not in _VALID_FETCHING_POLICIES:
+            raise ValueError(
+                "PrefetchTaskSpec: fetching_policy must be one of "
+                f"{sorted(_VALID_FETCHING_POLICIES)}, got {self.fetching_policy!r}"
+            )
+        sizes = {len(row.keys) for row in self.key_groups}
+        if len(sizes) > 1:
+            raise ValueError(
+                "PrefetchTaskSpec: every key group must have the same number "
+                f"of keys, got {[len(row.keys) for row in self.key_groups]}"
+            )
+
+    @property
+    def group_size(self) -> int:
+        """Number of keys in every key group (the request's chunk count)."""
+        return len(self.key_groups[0].keys)
+
+    @property
+    def group_layout_descs(self) -> dict[int, MemoryLayoutDesc]:
+        """Map each object group id to its memory layout."""
+        return {row.object_group_id: row.layout_desc for row in self.key_groups}
+
+
+@dataclass(frozen=True)
+class PrefetchHandle:
+    """Opaque handle returned by ``StorageManager.submit_prefetch_task``.
+
+    Carries the bookkeeping needed to later query the prefetch status
+    without exposing controller internals.
+    """
+
+    prefetch_request_id: int
+    """Opaque ID for tracking the request in the prefetch controller; -1
+    marks an already-complete empty request."""
+
+    external_request_id: str
+    """Request ID from the caller for end-to-end tracing."""
+
+    total_requested_keys: int
+    """Total number of keys originally requested."""
+
+    submit_time: float
+    """Monotonic timestamp when the prefetch task was submitted."""
+
+    sliding_windows: tuple[int, ...] = ()
+    """Sliding-window size of every key group of the request, in group
+    order; ``FULL_ATTENTION_WINDOW_CHUNKS`` for a full-attention group."""
+
+
+@dataclass(frozen=True)
+class PrefetchResult:
+    """The outcome of a prefetch task, one bitmap per key group of the task.
+
+    Bit ``i`` of ``hit_cells[k]`` is set iff key ``i`` of key group ``k`` is
+    resident in L1 when the task finished (and read-locked under ``LOCK``).
+    ``l1_hit_cells`` marks the hit cells L1 already held, ``l2_hit_cells``
+    those the task loaded from L2.
+
+    Note:
+        ``l1_hit_cells`` and ``l2_hit_cells`` are disjoint and their union is
+        ``hit_cells``.
+
+    ``found_cells`` (superset of ``hit_cells``): what existed at plan time —
+    in L1 or pinned in L2, under every fetching policy. A found cell that is
+    not a hit was left out by the policy or did not fit in L1; it was not
+    evicted. ``None`` when not reported.
+    """
+
+    hit_cells: list["Bitmap"]
+    l1_hit_cells: list["Bitmap"]
+    l2_hit_cells: list["Bitmap"]
+    found_cells: "list[Bitmap] | None" = None
+    l1_owners: dict[ObjectKey, int] = field(default_factory=dict)
+    """Runtime manager IDs holding this request's retained read locks.
+
+    These process-local IDs match MemoryObj ownership and read/write completion;
+    they are not persisted. Tags name configured L1s for affinity and reporting
+    and are the appropriate identity at process boundaries.
+    """
+    _l1_hit_count: int = field(init=False, repr=False, compare=False)
+    _l2_hit_count: int = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        # Frozen dataclass: the cached counts are set through object.__setattr__.
+        object.__setattr__(
+            self, "_l1_hit_count", sum(row.popcount() for row in self.l1_hit_cells)
+        )
+        object.__setattr__(
+            self, "_l2_hit_count", sum(row.popcount() for row in self.l2_hit_cells)
+        )
+
+    @property
+    def l1_hit_count(self) -> int:
+        """Number of hit cells L1 already held."""
+        return self._l1_hit_count
+
+    @property
+    def l2_hit_count(self) -> int:
+        """Number of hit cells loaded from L2."""
+        return self._l2_hit_count
+
+
+def get_kv_worker_ids(world_size: int, tp_replicas: int, dcp_shards: int) -> list[int]:
+    """Return the worker IDs that key a group's distinct KV shards.
+
+    Args:
+        world_size: Number of workers in the KV world.
+        tp_replicas: Consecutive workers sharing the group; must be positive.
+        dcp_shards: Distinct token shards within each replicated group.
+
+    Returns:
+        The first worker holding each shard, in rank order. With no replication
+        (``tp_replicas == dcp_shards == 1``), every worker keys its own object.
+    """
+    return [
+        first + shard
+        for first in range(0, world_size, tp_replicas)
+        for shard in range(dcp_shards)
+    ]
+
+
+def get_request_tags(
+    request_configs: Mapping[str, object] | None,
+) -> Mapping[str, str]:
+    """Extract and canonicalize matching tags from request configuration.
+
+    Args:
+        request_configs: Request metadata whose ``lmcache.tag.*`` entries
+            define matching dimensions.
+
+    Returns:
+        An immutable mapping with the prefix removed and names sorted.
+
+    Raises:
+        ValueError: A matching tag name is empty, reserved for internal use,
+            or its value is not a string.
+    """
+    tags: dict[str, str] = {}
+    for name, value in (request_configs or {}).items():
+        if not name.startswith("lmcache.tag."):
+            continue
+        if not isinstance(value, str):
+            raise ValueError("tags require non-empty string names and string values")
+        tag_name = name.removeprefix("lmcache.tag.")
+        if tag_name == CHUNK_SIZE_TAG:
+            raise ValueError(
+                f"lmcache.tag.{CHUNK_SIZE_TAG} is reserved for internal use"
+            )
+        tags[tag_name] = value
+    validate_identity_tags(tags)
+    return freeze_dict(tags, sort_keys=True)
+
+
+def is_unfull_chunk(key: "ObjectKey") -> bool:
+    """Return whether ``key`` is the key of an unfull chunk.
+
+    The default write policy places such keys in the unfull-chunk L1 (see
+    ``StorageManagerConfig.unfull_chunk_l1_size_in_bytes``).
+
+    Args:
+        key: The object key to check.
+
+    Returns:
+        True when ``key.extra_attributes[UNFULL_CHUNK_ATTRIBUTE]`` is true.
+    """
+    return bool(key.extra_attributes.get(UNFULL_CHUNK_ATTRIBUTE, False))
+
+
+def is_l1_only(key: "ObjectKey") -> bool:
+    """Return whether ``key``'s object must never be stored to L2.
+
+    Args:
+        key: The object key to check.
+
+    Returns:
+        True for the key of an unfull chunk (:func:`is_unfull_chunk`):
+        lookups read unfull chunks from L1 only, so an L2 copy would never be
+        read.
+    """
+    return is_unfull_chunk(key)
+
+
+def ipc_key_to_object_keys(
+    ipc_key: "IPCCacheServerKey",
+    chunk_hashes: list[bytes],
+    object_group_ids: list[int],
+    shard_replication_desc: ShardReplicationDesc,
+    chunk_size: int | None = None,
+) -> list[list[ObjectKey]]:
+    """
+    Convert a single IPCCacheServerKey and its chunk hashes to per-object-group
+    lists of ObjectKey.
+
+    When the ipc_key's worker_id is None, each chunk hash is exploded into
+    multiple ObjectKeys (one per worker in world_size, or one per token shard
+    per ``tp_replicas`` ranks for a replicated group; see
+    :func:`_lookup_kv_ranks`).
+
+    ``cache_salt`` is read directly from ``ipc_key`` so the produced
+    ObjectKeys are per-user isolated whenever the sender set a non-empty
+    salt. There is intentionally no separate ``cache_salt`` parameter —
+    duplicating the source of truth would risk silent isolation bugs
+    where a caller passes ``ipc_key`` but forgets the salt.
+
+    ``request_configs`` is likewise read from ``ipc_key`` and exposed through
+    every produced key's ``extra_attributes`` field. Each key receives a
+    shallow copy so modules can enrich one key without affecting another.
+
+    Args:
+        ipc_key: The IPC key providing model_name, world_size, worker_id,
+            cache_salt, and request_configs.
+        chunk_hashes: List of chunk hash bytes, one per chunk.
+        object_group_ids: Object group ids to produce keys for.
+        shard_replication_desc: How each object group is spread over the kv ranks
+            (the registration's :class:`ShardReplicationDesc`;
+            :data:`DEFAULT_SHARD_REPLICATION_DESC` stores every group per rank).
+        chunk_size: Effective full chunk size when ``chunk_hashes``
+            identify unfull chunks; adds it as an internal identity tag.
+
+    Returns:
+        list[list[ObjectKey]]: The i-th element is the list of ObjectKeys
+        for ``object_group_ids[i]``.
+    """
+    cache_salt = ipc_key.cache_salt
+    extra_attributes = (
+        ipc_key.request_configs if ipc_key.request_configs is not None else {}
+    )
+    tags = _get_object_identity_tags(ipc_key.request_configs, chunk_size)
+
+    return [
+        [
+            ObjectKey(
+                chunk_hash=chunk_hash,
+                model_name=ipc_key.model_name,
+                kv_rank=kv_rank,
+                object_group_id=object_group_id,
+                cache_salt=cache_salt,
+                extra_attributes=extra_attributes,
+                tags=tags,
+            )
+            for chunk_hash in chunk_hashes
+            for kv_rank in _lookup_kv_ranks(
+                ipc_key,
+                shard_replication_desc.tp_replicas(object_group_id),
+                shard_replication_desc.dcp_shards(object_group_id),
+            )
+        ]
+        for object_group_id in object_group_ids
+    ]
+
+
+def ipc_key_to_grouped_object_keys(
+    ipc_key: "IPCCacheServerKey",
+    chunk_hashes: list[bytes],
+    object_group_ids: list[int],
+    group_layout_descs: dict[int, MemoryLayoutDesc],
+    attn_desc: AttnWindowDesc,
+    shard_replication_desc: ShardReplicationDesc,
+    chunk_size: int | None = None,
+) -> list[GroupedObjectKeys]:
+    """Expand an IPC key and its chunk hashes into prefetch key rows.
+
+    Produces one :class:`GroupedObjectKeys` row per ``(object group, kv rank)``,
+    group-major and rank-minor (all ranks of ``object_group_ids[0]`` first, in
+    rank order, then the next group, ...). Every row is chunk-ordered over
+    ``chunk_hashes``.
+
+    Args:
+        ipc_key: The IPC key providing model_name, world_size, worker_id,
+            and cache_salt.
+        chunk_hashes: Chunk hash bytes, one per chunk, in token order.
+        object_group_ids: Object group ids to produce rows for, in the order
+            the rows should appear.
+        group_layout_descs: Maps each object group id to its memory layout.
+        attn_desc: Registration-wide attention windows; the window of object
+            group ``g`` is ``attn_desc.num_chunks_in_sw[g]``.
+        shard_replication_desc: How each object group is spread over the kv ranks; a
+            replicated group yields one row per token shard per
+            ``tp_replicas`` ranks, with ``num_kv_readers`` the ranks sharing
+            that shard.
+        chunk_size: Effective full chunk size when ``chunk_hashes``
+            identify unfull chunks; adds it as an internal identity tag.
+
+    Returns:
+        ``len(object_group_ids) * num_ranks`` rows, group-major / rank-minor.
+
+    Raises:
+        ValueError: If an object group id has no layout in
+            ``group_layout_descs`` or no window in ``attn_desc``.
+
+    Note:
+        A key without ``worker_id`` fans out to every kv rank of its world
+        size; a worker-specific key yields that rank only. ``cache_salt`` is
+        taken from ``ipc_key``. Every produced key receives a shallow copy of
+        ``ipc_key.request_configs`` through ``extra_attributes`` when request
+        configs are present.
+    """
+    tags = _get_object_identity_tags(ipc_key.request_configs, chunk_size)
+    extra_attributes = (
+        ipc_key.request_configs if ipc_key.request_configs is not None else {}
+    )
+    rows: list[GroupedObjectKeys] = []
+    for object_group_id in object_group_ids:
+        layout_desc = group_layout_descs.get(object_group_id)
+        if layout_desc is None:
+            raise ValueError(
+                f"ipc_key_to_grouped_object_keys: no layout for object group "
+                f"{object_group_id} (have {sorted(group_layout_descs)})"
+            )
+        if not 0 <= object_group_id < attn_desc.num_object_groups:
+            raise ValueError(
+                f"ipc_key_to_grouped_object_keys: object group {object_group_id} is "
+                f"outside attn_desc's {attn_desc.num_object_groups} groups"
+            )
+        window = attn_desc.num_chunks_in_sw[object_group_id]
+        num_kv_readers = shard_replication_desc.num_kv_readers(object_group_id)
+        for kv_rank in _lookup_kv_ranks(
+            ipc_key,
+            shard_replication_desc.tp_replicas(object_group_id),
+            shard_replication_desc.dcp_shards(object_group_id),
+        ):
+            rows.append(
+                GroupedObjectKeys(
+                    keys=[
+                        ObjectKey(
+                            chunk_hash=chunk_hash,
+                            model_name=ipc_key.model_name,
+                            kv_rank=kv_rank,
+                            object_group_id=object_group_id,
+                            cache_salt=ipc_key.cache_salt,
+                            extra_attributes=extra_attributes,
+                            tags=tags,
+                        )
+                        for chunk_hash in chunk_hashes
+                    ],
+                    object_group_id=object_group_id,
+                    layout_desc=layout_desc,
+                    sliding_window_size=window,
+                    num_kv_readers=num_kv_readers,
+                )
+            )
+    return rows
+
+

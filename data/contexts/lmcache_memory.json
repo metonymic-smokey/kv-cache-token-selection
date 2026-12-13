@@ -1,0 +1,13 @@
+{
+ "id": "lmcache_memory",
+ "split": "test",
+ "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1",
+ "approx_tokens": 11300,
+ "files": [
+  {
+   "file": "memory_management.py",
+   "start": 0,
+   "end": 11300
+  }
+ ]
+}

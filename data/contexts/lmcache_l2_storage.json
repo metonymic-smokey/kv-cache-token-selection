@@ -1,0 +1,18 @@
+{
+ "id": "lmcache_l2_storage",
+ "split": "test",
+ "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1/distributed/l2_adapters",
+ "approx_tokens": 12180,
+ "files": [
+  {
+   "file": "base.py",
+   "start": 0,
+   "end": 5217
+  },
+  {
+   "file": "fs_l2_adapter.py",
+   "start": 5217,
+   "end": 12180
+  }
+ ]
+}

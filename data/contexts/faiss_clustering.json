@@ -1,0 +1,23 @@
+{
+ "id": "faiss_clustering",
+ "split": "test_ood",
+ "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/faiss/faiss",
+ "approx_tokens": 8604,
+ "files": [
+  {
+   "file": "Clustering.h",
+   "start": 0,
+   "end": 2108
+  },
+  {
+   "file": "Clustering.cpp",
+   "start": 2108,
+   "end": 6843
+  },
+  {
+   "file": "IndexFlat.h",
+   "start": 6843,
+   "end": 8604
+  }
+ ]
+}

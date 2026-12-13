@@ -1,0 +1,48 @@
+{
+ "id": "lmcache_eviction",
+ "split": "test",
+ "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/lmcache/lmcache/v1/distributed",
+ "approx_tokens": 9628,
+ "files": [
+  {
+   "file": "eviction.py",
+   "start": 0,
+   "end": 1786
+  },
+  {
+   "file": "eviction_policy/__init__.py",
+   "start": 1786,
+   "end": 2009
+  },
+  {
+   "file": "eviction_policy/arc.py",
+   "start": 2009,
+   "end": 4827
+  },
+  {
+   "file": "eviction_policy/factory.py",
+   "start": 4827,
+   "end": 5169
+  },
+  {
+   "file": "eviction_policy/fifo.py",
+   "start": 5169,
+   "end": 5388
+  },
+  {
+   "file": "eviction_policy/isolated_lru.py",
+   "start": 5388,
+   "end": 7496
+  },
+  {
+   "file": "eviction_policy/lru.py",
+   "start": 7496,
+   "end": 9284
+  },
+  {
+   "file": "eviction_policy/noop.py",
+   "start": 9284,
+   "end": 9628
+  }
+ ]
+}

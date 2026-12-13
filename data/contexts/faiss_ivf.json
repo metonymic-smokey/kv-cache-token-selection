@@ -1,0 +1,18 @@
+{
+ "id": "faiss_ivf",
+ "split": "test_ood",
+ "root": "/Users/aditiahuja/Desktop/CS441/project/codebases/faiss/faiss",
+ "approx_tokens": 20725,
+ "files": [
+  {
+   "file": "IndexIVF.h",
+   "start": 0,
+   "end": 5814
+  },
+  {
+   "file": "IndexIVF.cpp",
+   "start": 5814,
+   "end": 20725
+  }
+ ]
+}

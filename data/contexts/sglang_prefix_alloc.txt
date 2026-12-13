@@ -1,0 +1,2026 @@
+# File: base_prefix_cache.py
+from __future__ import annotations
+
+import dataclasses
+import time
+from abc import ABC, abstractmethod
+from contextlib import nullcontext
+from enum import Enum, auto
+from types import MappingProxyType
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Protocol,
+    Sequence,
+    Tuple,
+    runtime_checkable,
+)
+
+import torch
+
+from sglang.srt.layers.cp.base import is_cp_sharded_padded
+from sglang.srt.layers.cp.utils import from_cp_sharded
+from sglang.srt.mem_cache.allocator import BaseTokenToKVPoolAllocator
+from sglang.srt.mem_cache.events import KVCacheEventRecorder
+from sglang.srt.mem_cache.kv.alloc.demand import KVDemand
+from sglang.srt.mem_cache.memory_pool import ReqToTokenPool
+from sglang.srt.mem_cache.unified_cache.component_type import ComponentType
+from sglang.srt.observability.metrics_collector import (
+    STAT_LOGGER_ROLE_RADIX_CACHE,
+    RadixCacheMetricsCollector,
+    StorageMetricsCollector,
+    radix_cache_metric_labels,
+    resolve_collector_class,
+)
+from sglang.srt.runtime_context import get_observability, get_parallel
+
+if TYPE_CHECKING:
+    from sglang.srt.managers.cache_controller import HiCacheController
+    from sglang.srt.managers.kv_hints import KvHintsEnvelope
+    from sglang.srt.managers.req import Req, ReqKvInfo
+    from sglang.srt.mem_cache.buffer_mode.pipeline import BufferModePipeline
+    from sglang.srt.mem_cache.radix_cache import RadixKey
+    from sglang.srt.mem_cache.storage_prefetch import StoragePrefetchRetries
+    from sglang.srt.mem_cache.unified_cache.cache_action import (
+        CacheAction,
+        ComponentAction,
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class CacheRequestHandle:
+    rid: str
+    attempt_id: int
+
+
+class CacheRequestOutcome(Enum):
+    SUCCESS = auto()
+    ABORT = auto()
+
+
+@runtime_checkable
+class PrefixCacheTrait(Protocol):
+    req_to_token_pool: ReqToTokenPool
+    token_to_kv_pool_allocator: BaseTokenToKVPoolAllocator
+    page_size: int
+    logical_page_size: int
+    disable: bool
+
+
+@dataclasses.dataclass
+class MatchPrefixParams:
+    """Unified parameters for match_prefix across different cache types"""
+
+    key: RadixKey
+
+    # Mamba specific
+    cow_mamba: bool = False
+    # With cow_mamba, take no working state slot: the copy is staged from the
+    # matched state, and the slot is bound with the request's row.
+    defer_cow_slot: bool = False
+    req: Optional[Req] = None
+    # Whether a match with a req also probes the external KV store (linker).
+    probe_external: bool = True
+
+
+@dataclasses.dataclass
+class InsertParams:
+    """Unified parameters for insert across different cache types"""
+
+    key: Optional[RadixKey] = None
+    value: Optional[torch.Tensor] = None
+
+    # Mamba specific
+    mamba_value: Optional[torch.Tensor] = None
+    # Host-only checkpoint: hicache host-pool index. The radix node keeps this
+    # and no GPU slot. Mutually exclusive with mamba_value.
+    mamba_host_value: Optional[torch.Tensor] = None
+    # GPU slot to copy into the host pool. Set by prepare; the copy itself
+    # waits until the insert key is known, so a leaf that already has mamba
+    # never pays the D2H.
+    mamba_host_src: Optional[torch.Tensor] = None
+    # Both mamba values stay empty and the leaf already holds the checkpoint.
+    allow_missing_mamba: bool = False
+    # The ping-pong slot prepare picked; cleanup keeps that same slot.
+    mamba_keep_idx: Optional[int] = None
+    # Prepare held the running request's state back from the tree; the request
+    # keeps its tracked checkpoint for a later insert.
+    mamba_checkpoint_deferred: bool = False
+    # Prepare found no free state slot to publish the running request's
+    # checkpoint: the tree takes nothing, and retirement measures from the
+    # request's own frontier. Cleanup then clears the request's checkpoint
+    # (`mamba_last_track_seqlen`), as it does after a publication.
+    mamba_checkpoint_dropped: bool = False
+
+    # DSV4 NPU C128 sidecar pages, one page id per physical C128 page group.
+    c128_value: Optional[torch.Tensor] = None
+
+    # SWA specific
+    prev_prefix_len: int = 0
+    swa_branching_seqlen: Optional[int] = None
+
+    # General
+    component_evicted_seqlens: dict[ComponentType, int] = dataclasses.field(
+        default_factory=dict, kw_only=True
+    )
+    # The inserting request already inserted [0, here) (req.kv.cache_inserted_len);
+    # only the nodes past it count a hit, so a request counts each node once.
+    inserted_len: int = 0
+    priority: int = 0
+    session_id: Optional[str] = None
+    track_adopted_ranges: bool = False
+
+    # Logical-page KV sharding: rotation base of the chain the inserted
+    # values belong to (stamped onto new tree nodes; None when sharding is
+    # off). See UnifiedTreeNode.rotation_base.
+    rotation_base: Optional[int] = None
+
+    def get_evicted_seqlen(self, component_type: ComponentType) -> int:
+        return self.component_evicted_seqlens.get(component_type, 0)
+
+    def set_evicted_seqlen(self, component_type: ComponentType, length: int) -> None:
+        self.component_evicted_seqlens[component_type] = length
+
+
+@dataclasses.dataclass
+class InsertResult:
+    """Result of an insert operation"""
+
+    prefix_len: int
+    total_len: int = 0
+    last_device_node: Any = None
+    mamba_exist: bool = False
+    swa_branch_inserted: bool = False
+
+    # Logical-page KV sharding: the un-matched tail was NOT inserted because
+    # its rotation base disagrees with the matched chain's (a cross-chain
+    # graft would break the cyclic-owner gather contract). The tail's pages
+    # stay owned by the inserting request; callers must not dedup/rebind
+    # past prefix_len.
+    rotation_tail_declined: bool = False
+    inserted_host_node: Any = None
+    host_insert_dropped: bool = False
+    adopted_ranges: Optional[dict[ComponentType, list[tuple[int, int]]]] = None
+    # Controller-applied actions from the non-stepped channels (e.g. insert_host); the stepped insert emits via InsertStepResult.actions.
+    cache_actions: list[CacheAction | ComponentAction] = dataclasses.field(
+        default_factory=list
+    )
+
+    def record_adopted_range(
+        self, component_type: ComponentType, start: int, end: int
+    ) -> None:
+        if self.adopted_ranges is None or start >= end:
+            return
+        ranges = self.adopted_ranges.setdefault(component_type, [])
+        if ranges and start <= ranges[-1][1]:
+            prev_start, prev_end = ranges[-1]
+            ranges[-1] = (min(prev_start, start), max(prev_end, end))
+        else:
+            ranges.append((start, end))
+
+
+def retained_target_window(
+    req_to_token_pool, allocator, sliding_window_size: Optional[int]
+) -> Optional[int]:
+    """The tail a running request keeps of the target's window (the storage's
+    retained length), or None for a model without a sliding window."""
+    if sliding_window_size is None:
+        return None
+    from sglang.srt.mem_cache.static_kv_storage import kv_storage_of
+
+    return (
+        kv_storage_of(req_to_token_pool, allocator)
+        .retained_window_lengths()
+        .get(window_sub_pool_of(allocator), sliding_window_size)
+    )
+
+
+def window_sub_pool_of(allocator) -> str:
+    """The window pool a reader that sizes one window by reads
+    (`target_window_pool`), or the static window pools' name for a pool that
+    keeps none."""
+    from sglang.srt.mem_cache.base_swa_memory_pool import BaseSWAKVPool
+
+    return allocator.target_window_pool() or BaseSWAKVPool.WINDOW_SUB_POOL
+
+
+@dataclasses.dataclass
+class EvictParams:
+    """How much to evict: tokens of the token sub-pool, tokens of each window
+    sub-pool by its name, and state entries."""
+
+    num_tokens: int = 0
+    mamba_num: int = 0
+    window_num_tokens: dict[str, int] = dataclasses.field(default_factory=dict)
+
+
+def evictable_by_sub_pool(tree_cache, allocator=None) -> dict[str, int]:
+    """What ``tree_cache`` could evict per sub-pool of ``allocator`` (by
+    default its own): tokens, or slots for the state sub-pool."""
+    if allocator is None:
+        allocator = tree_cache.token_to_kv_pool_allocator
+    owner, windows, state = allocator.sub_pool_roles()
+    evictable = {owner: tree_cache.full_evictable_size()}
+    for name in windows:
+        evictable[name] = tree_cache.window_evictable_size(name)
+    if state is not None:
+        evictable[state] = (
+            tree_cache.mamba_evictable_size() if tree_cache.supports_mamba() else 0
+        )
+    return evictable
+
+
+@dataclasses.dataclass
+class EvictResult:
+    """What an eviction freed: tokens of the token sub-pool, tokens of each
+    window sub-pool by its name, and state entries."""
+
+    num_tokens_evicted: int = 0
+    mamba_num_evicted: int = 0
+    window_num_tokens_evicted: dict[str, int] = dataclasses.field(default_factory=dict)
+
+    def add(self, other: EvictResult) -> None:
+        self.num_tokens_evicted += other.num_tokens_evicted
+        self.mamba_num_evicted += other.mamba_num_evicted
+        for name, tokens in other.window_num_tokens_evicted.items():
+            self.window_num_tokens_evicted[name] = (
+                self.window_num_tokens_evicted.get(name, 0) + tokens
+            )
+
+
+@dataclasses.dataclass
+class IncLockRefResult:
+    """Receipt returned by ``inc_lock_ref``.
+
+    ``node_id`` is the anchor the lock was taken on; a release replays the
+    receipt on that node only. A recorded UUID marks a segment boundary;
+    ``None`` means root, while an absent entry means no receipt.
+    ``skipped_lock_components`` records the components the acquire left
+    untaken, so the release leaves them untouched.
+    """
+
+    delta: Optional[int] = None
+    node_id: Optional[int] = None
+    skipped_lock_components: tuple[ComponentType, ...] = ()
+    component_lock_uuids: dict[ComponentType, Optional[int]] = dataclasses.field(
+        default_factory=dict
+    )
+    component_host_lock_uuids: dict[ComponentType, Optional[int]] = dataclasses.field(
+        default_factory=dict
+    )
+
+    def set_lock_uuid(
+        self,
+        component_type: ComponentType,
+        uuid: Optional[int],
+        *,
+        lock_host: bool = False,
+    ) -> None:
+        uuids = (
+            self.component_host_lock_uuids if lock_host else self.component_lock_uuids
+        )
+        uuids[component_type] = uuid
+
+    def to_dec_params(self) -> DecLockRefParams:
+        """Convert to the corresponding DecLockRefParams for dec_lock_ref."""
+        return DecLockRefParams(
+            node_id=self.node_id,
+            skipped_lock_components=tuple(self.skipped_lock_components),
+            component_lock_uuids=dict(self.component_lock_uuids),
+            component_host_lock_uuids=dict(self.component_host_lock_uuids),
+        )
+
+
+@dataclasses.dataclass
+class DecLockRefParams:
+    """Receipt required by unified-tree ``dec_lock_ref``.
+
+    A segment release requires its component's boundary entry; a missing
+    entry must not be treated as a lock reaching the root. ``node_id`` is
+    ``None`` only for legacy caches; the unified tree rejects such a receipt.
+    ``skipped_lock_components`` also records components released individually
+    before the remaining receipt is unlocked.
+    """
+
+    node_id: Optional[int] = None
+    skipped_lock_components: tuple[ComponentType, ...] = ()
+    component_lock_uuids: dict[ComponentType, Optional[int]] = dataclasses.field(
+        default_factory=dict
+    )
+    component_host_lock_uuids: dict[ComponentType, Optional[int]] = dataclasses.field(
+        default_factory=dict
+    )
+
+    def get_lock_uuid(
+        self, component_type: ComponentType, *, lock_host: bool = False
+    ) -> Optional[int]:
+        uuids = (
+            self.component_host_lock_uuids if lock_host else self.component_lock_uuids
+        )
+        return uuids[component_type]
+
+
+@dataclasses.dataclass
+class TreeLock:
+    """``receipt`` replays the acquire on release; ``swa_released`` marks the
+    SWA part released early, so neither release takes it twice."""
+
+    node: Any
+    receipt: DecLockRefParams
+    swa_released: bool = False
+
+
+@dataclasses.dataclass
+class DecLockRefResult:
+    """Result of an dec_lock_ref operation."""
+
+    delta: Optional[int] = None
+
+
+@dataclasses.dataclass
+class InitLoadBackParams:
+    """Unified parameters for init_load_back across different cache types."""
+
+    best_match_node: Any
+    host_hit_length: int
+    mem_quota: Optional[int] = None
+    req: Optional[Req] = None
+
+
+class MatchResult(NamedTuple):
+    """Result of a prefix match operation.
+
+    Attributes:
+        device_prefix_len:  Length of the device-resident matched prefix. Its KV
+                            indices lie on the path to ``last_device_node``, except
+                            slots LMCache loaded but has not published (which
+                            ``prefix_device_indices`` appends) and a streaming
+                            session's match, which lives in the lent row.
+        last_device_node:   The last TreeNode on the device that was matched.
+        last_host_node  :   The last TreeNode on the host that was matched.
+                            Note that if HiCache is not enabled,
+                            this **must** be the same as `last_device_node`.
+                            Reserved for L3 storage prefetch anchoring; L2 load_back
+                            uses `best_match_node` instead.
+        best_match_node :   Deepest node accepted by all component validators
+                            during match_prefix. Anchor for every L2 host->device
+                            load_back walk (FULL / SWA / ...). For legacy caches
+                            that don't run multi-component validation, set this
+                            equal to `last_host_node`.
+        host_hit_length :   Number of Full-KV tokens that hit on host (CPU) and need to be
+                            loaded back to device. Pure-KV cache semantics;
+        swa_branching_seqlen: The SWA radix cache branching point, which is the longest
+                              page-aligned position that could've been cache hit if there
+                              exists an SWA window.
+        mamba_host_hit_length:   Number of Mamba slots that hit on host and will be load-back
+                            into the Mamba device pool. Typically 0 or 1.
+        mamba_branching_seqlen: The mamba radix cache branching point, which is the longest
+                                page-aligned position that could've been cache hit if there
+                                exists a mamba state.
+        full_kv_hit_length: Longest Full-KV prefix available on either device or
+                            host, independent of other components.
+    """
+
+    device_prefix_len: int
+    last_device_node: Any
+    last_host_node: Any
+    best_match_node: Any
+    host_hit_length: int = 0
+    swa_branching_seqlen: Optional[int] = None
+    mamba_host_hit_length: int = 0
+    mamba_branching_seqlen: Optional[int] = None
+    cache_protected_len: Optional[int] = None
+    full_kv_hit_length: int = 0
+    # Actions the Controller applies: CacheActions itself, ComponentActions routed to the owning component.
+    cache_actions: Sequence[CacheAction | ComponentAction] = ()
+    # Deepest non-root node visited, including nodes rejected by validators.
+    last_visited_node_id: Optional[int] = None
+    # Reusable prefix length in FULL's device-value scan, before node-boundary
+    # or auxiliary constraints. None means no shorter prefix was reported.
+    full_device_match_len: Optional[int] = None
+    # Host hit tokens per window (within its window), to be loaded back into
+    # its device pool: by tree slot id inside the tree, by sub-pool name once
+    # the cache hands the match out (`with_window_hits_by_sub_pool`).
+    window_host_hit_lengths: Mapping[ComponentType | str, int] = MappingProxyType({})
+
+    def with_window_hits_by_sub_pool(
+        self, sub_pool_of_slot: Callable[[ComponentType], str]
+    ) -> MatchResult:
+        """This match with each window's host hit keyed by its sub-pool's name
+        instead of its tree slot id, as the cache hands a match out."""
+        if not self.window_host_hit_lengths:
+            return self
+        return self._replace(
+            window_host_hit_lengths={
+                sub_pool_of_slot(slot): n
+                for slot, n in self.window_host_hit_lengths.items()
+            }
+        )
+
+
+def zero_match_result(
+    tree_cache, match_result: MatchResult, extra_key: Optional[str] = None
+) -> MatchResult:
+    if not tree_cache.supports_prefix_sharing():
+        # A non-sharing cache's match is already a miss; pass it through.
+        return match_result
+    root = tree_cache.root_node_handle(extra_key=extra_key)
+    return match_result._replace(
+        device_prefix_len=0,
+        last_device_node=root,
+        last_host_node=root,
+        best_match_node=root,
+        host_hit_length=0,
+        window_host_hit_lengths=MappingProxyType({}),
+        swa_branching_seqlen=None,
+        mamba_host_hit_length=0,
+        full_kv_hit_length=0,
+        last_visited_node_id=None,
+        full_device_match_len=None,
+    )
+
+
+def _dfs_weight_order(
+    root_node: Any,
+    node_handles: Sequence[Any],
+    resolve_node_handle: Callable[[Any], Any],
+) -> list[int]:
+    last_node_to_indices: dict[Any, list[int]] = {}
+    for index, node_handle in enumerate(node_handles):
+        node = resolve_node_handle(node_handle)
+        last_node_to_indices.setdefault(node, []).append(index)
+
+    node_to_weight: dict[Any, int] = {
+        node: len(indices) for node, indices in last_node_to_indices.items()
+    }
+
+    stack: list[tuple[Any, bool]] = [(root_node, False)]
+    while stack:
+        node, visited = stack.pop()
+        if visited:
+            weight = node_to_weight.get(node, 0)
+            for child in node.children.values():
+                weight += node_to_weight.get(child, 0)
+            node_to_weight[node] = weight
+            continue
+        stack.append((node, True))
+        for child in reversed(list(node.children.values())):
+            stack.append((child, False))
+
+    order: list[int] = []
+
+    stack = [(root_node, False)]
+    while stack:
+        node, visited = stack.pop()
+        if visited:
+            order.extend(last_node_to_indices.get(node, ()))
+            continue
+        children = list(node.children.values())
+        children.sort(key=lambda child: -node_to_weight.get(child, 0))
+        stack.append((node, True))
+        for child in reversed(children):
+            stack.append((child, False))
+    return order
+
+
+class BasePrefixCache(ABC, PrefixCacheTrait):
+    """Cache can be indexed by either rid or key."""
+
+    supports_media_prefix = False
+
+    metrics_collector: Optional[RadixCacheMetricsCollector] = (
+        None  # metrics collector for the cache
+    )
+    cache_controller: Optional[HiCacheController] = None
+    # Whether an attached storage backend publishes its own residency as KV
+    # events (HiCacheStorage.publishes_kv_events) through this cache.
+    storage_kv_events_enabled: bool = False
+    buffer_pipeline: Optional[BufferModePipeline] = None
+    storage_prefetch_retries: Optional[StoragePrefetchRetries] = None
+    # Set by caches with an L3 storage backend and storage metrics enabled.
+    storage_metrics_collector: Optional[StorageMetricsCollector] = None
+    # Set by caches that publish KV placement events; None means they don't.
+    kv_events: Optional[KVCacheEventRecorder] = None
+
+    def init_metrics_collector(self):
+        from sglang.srt.layers.dp_attention import is_dp_attention_enabled
+
+        labels = radix_cache_metric_labels(
+            self.__class__.__name__, get_parallel(), is_dp_attention_enabled()
+        )
+        if get_observability().extra_metric_labels:
+            labels.update(get_observability().extra_metric_labels)
+        radix_cache_cls = resolve_collector_class(
+            STAT_LOGGER_ROLE_RADIX_CACHE,
+            RadixCacheMetricsCollector,
+        )
+        self.metrics_collector = radix_cache_cls(labels=labels)
+
+    def update_eviction_metrics(self, num_evicted: int, start_time: float):
+        if self.metrics_collector is not None and num_evicted > 0:
+            self.metrics_collector.observe_eviction_duration(
+                time.perf_counter() - start_time
+            )
+            self.metrics_collector.increment_eviction_num_tokens(num_evicted)
+
+    def release_host_resources(self) -> None:
+        """Release pinned host buffers in userspace on graceful shutdown.
+
+        Kernel-side unpinning during process reclaim can stall teardown for
+        tens of seconds (see HostKVCache.destroy). Idempotent.
+        """
+
+    def _abandon_attempt(self, handle: CacheRequestHandle) -> None:
+        """Release attempt state; caches without prefetch state have nothing to drop."""
+
+    def finish(self, handle: CacheRequestHandle, outcome: CacheRequestOutcome) -> None:
+        """Finish an attempt without cancelling successful asynchronous cache work."""
+        if outcome != CacheRequestOutcome.SUCCESS:
+            self._abandon_attempt(handle)
+
+    @abstractmethod
+    def reset(self):
+        pass
+
+    @abstractmethod
+    def match_prefix(self, params: MatchPrefixParams) -> MatchResult:
+        pass
+
+    def supports_fast_match_prefix(self) -> bool:
+        return False
+
+    def probes_external_store(self) -> bool:
+        """Whether a match with a req looks up an external KV store."""
+        return False
+
+    def touch_prefix(self, key: RadixKey) -> None:
+        """Bump LRU recency along ``key``'s cached path. Unlike ``match_prefix``,
+        never allocates, loads, or queries external tiers."""
+
+    def dfs_weight_order(self, node_handles: Sequence[Any]) -> list[int]:
+        """Return request indices in depth-first, subtree-weight order."""
+        return _dfs_weight_order(self.root_node, node_handles, self.resolve_node_handle)
+
+    def resolve_node_handle(self, node_handle: Any) -> Any:
+        """Map a node handle to its node -- e.g. UnifiedRadixCache looks up the
+        node object from its NodeId. Temporary API for the Unified Radix Cache
+        split migration.
+
+        TODO(Jialin): Remove after the Unified Radix Cache split.
+        """
+        return node_handle
+
+    def root_node_handle(self, extra_key: Optional[str] = None) -> Any:
+        """The root handle as match results carry it -- the raw node by default,
+        the root's NodeId for UnifiedRadixCache. extra_key scopes the root for
+        implementations that shard trees per cache namespace."""
+        return self.root_node
+
+    def rotation_base_of(self, node: Any) -> Optional[int]:
+        """Logical-page KV sharding: the rotation base stamped on ``node``.
+
+        ``node`` is whatever this cache stores in ``req.last_node`` (a NodeId
+        for the unified tree). None means
+        "no base available here", which sends the alloc path to the base the
+        request recorded at its previous alloc. Tree caches that keep the
+        per-chain base override this. See UnifiedTreeNode.rotation_base.
+        """
+        return None
+
+    @abstractmethod
+    def checkpoint(self, req: Req, *, up_to: int, **kwargs):
+        """Insert the request's KV up to row position ``up_to`` into the tree,
+        repoint the row onto the tree's copy, re-anchor ``req.last_node`` on
+        the node the insert ended on and advance ``cache_protected_len``.
+        Called at every checkpoint of a running request and once more when
+        it finishes (``req.finished()``), when the tree also takes over the
+        component state the request no longer needs. Nothing here frees a
+        slot: ``release_kv_cache`` frees ``[cache_protected_len, up_to)`` and
+        everything after, and unpins."""
+
+    def lease_checkpoint_state_slots(self, reqs: Sequence[Req]):
+        """A context in which checkpointing the unfinished ``reqs`` takes the
+        state slots it needs from one take made ahead; nothing here."""
+        return nullcontext()
+
+    def free_kv_row(
+        self,
+        kv: Any,
+        ranges: list[tuple[int, int]],
+        *,
+        rotation_base: Optional[int] = None,
+    ) -> None:
+        """Give back ascending, disjoint, half-open row-position ranges
+        of the ``kv`` record's row; one call keeps a shared page freed once.
+        ``rotation_base`` is the row's rotation base under logical-page KV
+        sharding; with it the allocator frees the pages without a host sync.
+        """
+        from sglang.srt.mem_cache.common import free_kv_row_segments
+        from sglang.srt.mem_cache.kv.advance import coalesce_ranges
+
+        allocator = self.token_to_kv_pool_allocator
+        row = self.req_to_token_pool.req_to_token[kv.req_pool_idx]
+        # Adjacent pieces whose seam falls inside one (DCP-widened) page would
+        # free that page twice; the allocator rejects that, so merge them first.
+        global_page_size = self.logical_page_size
+        free_kv_row_segments(
+            allocator,
+            [(row[start:end], start) for start, end in coalesce_ranges(ranges)],
+            window_evicted_seqlen=kv.get_evicted_seqlen(window_sub_pool_of(allocator)),
+            window_dead_lo=kv.window_dead_lo(global_page_size),
+            rotation_base=rotation_base,
+        )
+
+    @abstractmethod
+    def evict(self, params: EvictParams) -> EvictResult:
+        pass
+
+    def evict_for_alloc(self, demand: KVDemand) -> EvictResult:
+        """Evict so that an allocation of ``demand`` (what it will take, not
+        what to evict) can be served, by the pool's reclaim discipline
+        (`mem_cache/capacity.py`)."""
+        from sglang.srt.mem_cache.capacity import evict_for_alloc
+
+        return evict_for_alloc(self, demand)
+
+    def reclaim_jointly(
+        self, demand: KVDemand, *, windows_first: bool = False
+    ) -> EvictResult:
+        """Evict until the allocator can take all of ``demand`` at once from
+        its shared memory, window entries before token entries when
+        ``windows_first``. A cache keeping no window slots evicts token entries,
+        which hold rows in every sub-pool, until the demand fits."""
+        allocator = self.token_to_kv_pool_allocator
+        demands = {
+            name: pages
+            for name, pages in allocator.page_demands(
+                demand.completed(allocator.window_pool_names())
+            ).items()
+            if pages > 0
+        }
+        result = EvictResult()
+        # Doubling bounds the walks at the cost of evicting up to twice the need.
+        tokens = allocator.page_size
+        while not allocator.fits_after_frees(demands):
+            evicted = self.evict(EvictParams(num_tokens=tokens))
+            if not evicted.num_tokens_evicted:
+                break
+            result.add(evicted)
+            tokens *= 2
+        return result
+
+    def evict_pool_shortfalls(self, demand: KVDemand) -> EvictResult:
+        """Evict each pool's shortfall for ``demand``, as counts. A cache that
+        keeps no window sub-pools of its own keeps a single pool, which serves
+        the demand's tokens and windows alike."""
+        allocator = self.token_to_kv_pool_allocator
+        shortfall = EvictParams(mamba_num=demand.state_slots)
+        if demand.full_tokens > 0:
+            shortfall.num_tokens = max(
+                0, demand.full_tokens - allocator.owner_available_size()
+            )
+        if self.window_sub_pools():
+            for name, tokens in demand.window_tokens.items():
+                if tokens > 0:
+                    short = max(0, tokens - self.window_available_size(name))
+                    if short:
+                        shortfall.window_num_tokens[name] = short
+        elif any(t > 0 for t in demand.window_tokens.values()):
+            name, tokens = max(demand.window_tokens.items(), key=lambda kv: kv[1])
+            available = allocator.window_available_size(name)
+            shortfall.num_tokens = max(shortfall.num_tokens, tokens - available)
+        if not (
+            shortfall.num_tokens or shortfall.window_num_tokens or shortfall.mamba_num
+        ):
+            return EvictResult()
+        return self.evict(shortfall)
+
+    def window_available_size(self, sub_pool: str) -> int:
+        """What window sub-pool ``sub_pool`` can serve now."""
+        return self.token_to_kv_pool_allocator.window_available_size(sub_pool)
+
+    def window_slot_of(self, sub_pool: str) -> ComponentType:
+        """The tree slot keeping window sub-pool ``sub_pool``."""
+        raise KeyError(f"this cache keeps no window slot for {sub_pool!r}")
+
+    def window_sub_pool_of_slot(self, slot: ComponentType) -> str:
+        """The window sub-pool whose rows tree slot ``slot`` keeps."""
+        raise KeyError(f"this cache keeps no window slot {slot}")
+
+    def window_sub_pools(self) -> tuple[tuple[str, int], ...]:
+        """Each window sub-pool this cache keeps a slot for, with the history
+        it retains (what a request is charged at most in it)."""
+        return ()
+
+    def reclaim(self, units: dict[str, int]) -> bool:
+        """Evict cached entries until the allocator can take ``units`` (pages
+        per sub-pool, slots for state); return whether it can."""
+        raise NotImplementedError("This cache does not reclaim a joint demand")
+
+    def evict_until(
+        self, params: EvictParams, satisfied: Callable[[], bool]
+    ) -> EvictResult:
+        """Evict up to ``params`` per component, stopping once ``satisfied``
+        holds; only caches whose allocator reclaims one joint demand over
+        shared memory support it."""
+        raise NotImplementedError("This cache does not support joint reclaim")
+
+    @abstractmethod
+    def inc_lock_ref(self, node: Any) -> IncLockRefResult:
+        pass
+
+    @abstractmethod
+    def dec_lock_ref(
+        self, node: Any, params: Optional[DecLockRefParams] = None
+    ) -> DecLockRefResult:
+        pass
+
+    def lock(self, node: Any) -> Optional[TreeLock]:
+        """Take a tree lock on ``node`` for one holder; ``unlock`` releases it."""
+        return TreeLock(node, self.inc_lock_ref(node).to_dec_params())
+
+    def unlock(self, lock: Optional[TreeLock]) -> None:
+        if lock is not None:
+            self.dec_lock_ref(lock.node, lock.receipt)
+
+    def path_token_lens(
+        self, nodes: Sequence[Any]
+    ) -> list[tuple[tuple[Any, int], ...]]:
+        """For each of ``nodes``, the tree nodes a lock on it holds, root
+        first, each as (node, tokens). Empty here: a tree that shows no path
+        leaves every locked prefix held."""
+        return [() for _ in nodes]
+
+    def path_device_indices(self, node: Any) -> torch.Tensor:
+        """Device KV indices on the path from the root to ``node``; valid until
+        the next allocation or eviction unless the path is locked."""
+        raise NotImplementedError
+
+    def prefix_device_indices(self, req: Req) -> torch.Tensor:
+        """KV indices of req's matched prefix, read off the path to its locked
+        match node; valid from match until allocation writes them into the row."""
+        path = self.path_device_indices(req.last_node)
+        assert len(path) >= req.prefix_len, (req.rid, len(path), req.prefix_len)
+        return path[: req.prefix_len]
+
+    def maybe_hand_to_session(self, req: Req) -> None:
+        """A cache that keeps records across requests (a streaming session) takes
+        the just-allocated row and the request's tree lock; the request borrows it."""
+
+    def claim_kv_row(self, req: Req) -> bool:
+        """A streaming session keeps the request's kv row for the next turn.
+        Return True after taking the row; the caller then releases nothing."""
+        return False
+
+    def on_release(self, req: Req, *, checkpointed: bool) -> None:
+        """The row is freed and the lock dropped; ``checkpointed`` says whether
+        the KV went into the tree first. Drop per-request state kept outside the tree."""
+
+    def evictable_size(self):
+        return 0
+
+    def full_evictable_size(self):
+        return 0
+
+    def window_evictable_size(self, sub_pool: str) -> int:
+        """Evictable tokens of one window sub-pool."""
+        return 0
+
+    def protected_size(self):
+        return 0
+
+    def full_protected_size(self):
+        return 0
+
+    def window_protected_size(self, sub_pool: str) -> int:
+        """Locked tokens of one window sub-pool."""
+        return 0
+
+    def total_size(self):
+        raise NotImplementedError()
+
+    def pretty_print(self):
+        raise NotImplementedError()
+
+    def init_load_back(
+        self,
+        params: InitLoadBackParams,
+    ) -> Optional[Tuple[int, Any]]:
+        """Prepare host-to-device loading; returns (loaded FULL tokens, new last
+        node). None means retry admission; zero can be a successful
+        auxiliary-only load or a recompute fallback."""
+        raise NotImplementedError()
+
+    def load_back_is_cache_owned(self) -> bool:
+        """Whether the slots loaded by ``init_load_back`` belong to this cache.
+
+        False means they belong to the request, which inserts them like any
+        computed KV once its forward confirms the load.
+        """
+        return True
+
+    def finish_storage_prefetch_admission(
+        self,
+        handle: CacheRequestHandle,
+        fulfilled_tokens: int,
+        reason: Optional[str],
+    ) -> None:
+        """Resolve storage-hit accounting once a request is admitted.
+
+        Non-storage caches have no lifecycle state to resolve.
+        """
+
+    def discard_storage_prefetch_accounting(self, handle: CacheRequestHandle) -> None:
+        """Forget storage-hit lifecycle state without emitting a result."""
+
+    def waiting_storage_span(
+        self, request: CacheRequestHandle
+    ) -> Optional[tuple[int, int]]:
+        """Expected storage-hit span in logical tokens for a waiting request."""
+        return None
+
+    def pop_prefetch_loaded_span(
+        self, handle: CacheRequestHandle
+    ) -> tuple[int, Optional[int]]:
+        """Pop L3-loaded tokens and their absolute prefix start, if known."""
+        return self.pop_prefetch_loaded_tokens(handle), None
+
+    def staged_storage_prefix_end(self, handle: CacheRequestHandle) -> int:
+        """Absolute end of a completed storage prefetch held outside the tree
+        until admission, or 0 when nothing is staged."""
+        return 0
+
+    def can_poll_prefetch_progress(self) -> bool:
+        """Whether poll_prefetch_progress may run before admission without
+        cutting a storage prefetch short."""
+        return False
+
+    def ready_to_load_host_cache(self) -> Any:
+        """
+        Notify the cache controller to start the KV cache loading
+        """
+        raise NotImplementedError()
+
+    def check_hicache_events(self) -> Any:
+        """
+        Check HiCache related activities to update radix tree and synchronize across TP workers if needed
+        """
+        raise NotImplementedError()
+
+    def transfers_in_flight(self) -> bool:
+        """Whether host copies this cache started still hold device entries
+        they release when they end (a backup, a load-back, a prefetch)."""
+        return False
+
+    def flush_pending_backups(self) -> None:
+        """
+        Submit queued host backups.
+        Caches without deferred backups have nothing to flush.
+        """
+        pass
+
+    def take_events(self):
+        return [] if self.kv_events is None else self.kv_events.take()
+
+    def supports_swa(self) -> bool:
+        return False
+
+    def window_slots(self) -> tuple[ComponentType, ...]:
+        """The tree's window slot ids, the first window first; a tree keeping
+        several windows tracks each one's cursors and prefix locks."""
+        return ()
+
+    @property
+    def swa_retain_window(self) -> Optional[int]:
+        # What the frees and unlocks of a running request's SWA keep behind it;
+        # every other SWA rule uses sliding_window_size.
+        return retained_target_window(
+            self.req_to_token_pool,
+            self.token_to_kv_pool_allocator,
+            self.sliding_window_size,
+        )
+
+    def swa_retain_floor(self, req) -> int | None:
+        # A match lands on a state checkpoint rather than on the tail, so a cache
+        # that pairs SWA with mamba/conv checkpoints has to keep the window behind
+        # the last checkpoint. Those caches override this. Everyone else has
+        # nothing deeper than the tail to protect.
+        return None
+
+    def window_checkpoint_interval(self) -> int:
+        """Interval of the state checkpoints `swa_retain_floor` keeps a window
+        behind (decode holds up to this less a row past it); 0 without them."""
+        return 0
+
+    def window_lengths(self) -> tuple[tuple[str, int], ...]:
+        """Each window sub-pool and the history a running request keeps
+        behind its frontier in it."""
+        return (
+            (
+                window_sub_pool_of(self.token_to_kv_pool_allocator),
+                self.swa_retain_window,
+            ),
+        )
+
+    def window_retention(self, req):
+        """Running-request window sub-pools, retention lengths and prefix floors."""
+        return tuple(
+            (sub_pool, window, self.swa_retain_floor(req))
+            for sub_pool, window in self.window_lengths()
+        )
+
+    def insert_window_cursors(self, kv: Any) -> dict[ComponentType, int]:
+        """A request's window cursors as the tree's insert takes them, by
+        tree slot."""
+        return {
+            self.window_slot_of(sub_pool): seqlen
+            for sub_pool, seqlen in kv.evicted_seqlens().items()
+        }
+
+    def window_reprefill_tail_tokens(self, req=None) -> int:
+        # Caches whose matched window rows are not reusable as is override this.
+        return 0
+
+    def supports_mamba(self) -> bool:
+        return False
+
+    def release_session(self, session_id: str) -> None:
+        pass
+
+    def release_radix_session(self, session_id: str) -> None:
+        pass
+
+    def retained_window_tokens(self) -> int:
+        """KV tokens held outside the prefix tree and streaming-session records"""
+        return 0
+
+    def retained_window_req_count(self) -> int:
+        """request rows retained outside streaming-session records"""
+        return 0
+
+    def session_records(self) -> dict[str, ReqKvInfo]:
+        """The KV records sessions own, by session id. Pool accounting counts them
+        as session-held, including while a request runs on one."""
+        return {}
+
+    def supports_prefix_sharing(self) -> bool:
+        """Whether a request's prefix stays in the cache for other requests to
+        share, including after the request finishes."""
+        return True
+
+    def forwards_kv_hints(self) -> bool:
+        """Whether request ``kv_hints`` reach an attached storage backend."""
+        return False
+
+    def storage_kv_hint_sources(self) -> list[dict]:
+        """The attached storage backend's router source on this rank, if any.
+
+        See HiCacheStorage.get_kv_hint_source.
+        """
+        cc = self.cache_controller
+        backend = cc.storage_backend if cc is not None else None
+        source = backend.get_kv_hint_source() if backend is not None else None
+        return [source] if source is not None else []
+
+    def forwards_kv_hint_actions(self, kv_hints: Optional[KvHintsEnvelope]) -> bool:
+        """Whether this request's ``kv_hints`` would reach the storage backend."""
+        return (
+            kv_hints is not None and bool(kv_hints.actions) and self.forwards_kv_hints()
+        )
+
+    def available_and_evictable_str(self) -> str:
+        available_size = self.token_to_kv_pool_allocator.available_size()
+        if is_cp_sharded_padded():
+            available_size = from_cp_sharded(available_size)
+        evictable_size = self.evictable_size()
+        return f"Available tokens: {available_size + evictable_size} ({available_size=} + {evictable_size=})\n"
+
+
+# File: allocation.py
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+from typing import TYPE_CHECKING, Optional
+
+import torch
+import triton
+import triton.language as tl
+
+from sglang.kernels.ops.memory.allocator import batch_scan_width
+from sglang.kernels.ops.memory.common import (
+    get_last_loc_triton,
+    get_last_loc_triton_safe,
+    write_req_to_token_pool_triton,
+)
+from sglang.srt.environ import envs
+from sglang.srt.hardware_backend.npu.dsv4.dsv4_common_hooks import (
+    maybe_write_dsv4_decode,
+    maybe_write_dsv4_extend,
+)
+from sglang.srt.layers.cp.base import get_cp_strategy, is_cp_sharded_padded
+from sglang.srt.layers.cp.utils import (
+    _ceil_group_count,
+    from_cp_sharded_expanded_indices,
+    get_cp_sharded_padded_allocation_lengths,
+    get_cp_sharded_padded_allocation_size,
+    get_cp_sharded_padded_cache_transfer_indices,
+)
+from sglang.srt.mem_cache.base_prefix_cache import BasePrefixCache
+from sglang.srt.mem_cache.capacity import capacity_decision
+from sglang.srt.mem_cache.common import (
+    available_and_evictable_str,
+    evict_from_tree_cache,
+)
+from sglang.srt.mem_cache.kv.alloc.demand import KVDemand
+from sglang.srt.mem_cache.memory_pool import ReqToTokenPool
+from sglang.srt.mem_cache.static_kv_storage import kv_storage_of
+from sglang.srt.runtime_context import attention_backends, get_parallel, get_schedule
+from sglang.srt.utils import (
+    is_cpu,
+    is_cuda,
+    is_hip,
+    is_npu,
+    is_xpu,
+    support_triton,
+)
+from sglang.srt.utils.device import is_pin_memory_available
+
+_is_hip = is_hip()
+_is_npu = is_npu()
+_is_cuda = is_cuda()
+_is_xpu = is_xpu()
+_is_cpu = is_cpu()
+
+if _is_cpu:
+    from sgl_kernel import assign_req_to_token_pool_cpu
+
+if TYPE_CHECKING:
+    from sglang.srt.managers.req import Req
+    from sglang.srt.managers.schedule_batch import ScheduleBatch
+    from sglang.srt.mem_cache.kv.state_storage import StateStorage
+    from sglang.srt.mem_cache.kv.storage import KVStorage
+    from sglang.srt.mem_cache.static_kv_storage import StaticKVStorage
+
+logger = logging.getLogger(__name__)
+
+_EMPTY_PREFIX = torch.empty((0,), dtype=torch.int64)
+# Held prefixes up to this many read their tails one by one; above it they are
+# read in one batched gather, which costs a pinned host tensor and an H2D copy.
+_HELD_LAST_LOC_MAX_PER_ROW = 4
+
+
+def write_cache_indices(
+    out_cache_loc: torch.Tensor,
+    req_pool_indices_tensor: torch.Tensor,
+    req_pool_indices_cpu: torch.Tensor,
+    prefix_lens_tensor: torch.Tensor,
+    prefix_lens_cpu: torch.Tensor,
+    seq_lens_tensor: torch.Tensor,
+    seq_lens_cpu: torch.Tensor,
+    extend_lens_tensor: torch.Tensor,
+    extend_lens_cpu: torch.Tensor,
+    prefix_tensors: list[torch.Tensor],
+    req_to_token_pool: ReqToTokenPool,
+    prefix_in_place: list[bool],
+):
+    # Both paths run one step per request in req_pool_indices; a short list
+    # would have the kernel read past the pointer buffer.
+    num_reqs = req_pool_indices_cpu.shape[0]
+    if not len(prefix_tensors) == len(prefix_in_place) == num_reqs:
+        raise ValueError(
+            f"write_cache_indices: {len(prefix_tensors)=} and "
+            f"{len(prefix_in_place)=} must both equal the {num_reqs} requests"
+        )
+    # This writer's one caller is `alloc_for_extend`, so the prefill half
+    # decides; the fallback below pays several `.item()` syncs per request.
+    prefill_backend, _ = attention_backends()
+    if support_triton(prefill_backend):
+        pointers = []
+        for t, in_place in zip(prefix_tensors, prefix_in_place):
+            if in_place:
+                # The row already holds this prefix; a null pointer skips it.
+                pointers.append(0)
+                continue
+            # The kernel loads a prefix it copies through an int64 pointer.
+            if t.dtype != torch.int64:
+                raise TypeError(
+                    f"write_cache_indices: a prefix to copy must be int64, got {t.dtype}"
+                )
+            pointers.append(t.data_ptr())
+        prefix_pointers = torch.tensor(
+            pointers,
+            dtype=torch.uint64,
+            pin_memory=is_pin_memory_available(req_to_token_pool.device),
+        ).to(req_to_token_pool.device, non_blocking=True)
+        # TODO: some tensors can be reused for ForwardBatchInfo (e.g., extend_lens, cumsum_start)
+        write_req_to_token_pool_triton[(req_pool_indices_tensor.shape[0],)](
+            req_to_token_pool.req_to_token,
+            req_pool_indices_tensor,
+            prefix_pointers,
+            prefix_lens_tensor,
+            seq_lens_tensor,
+            extend_lens_tensor,
+            out_cache_loc,
+            req_to_token_pool.req_to_token.shape[1],
+        )
+    else:
+        pt = 0
+        for i in range(req_pool_indices_cpu.shape[0]):
+            req_idx = req_pool_indices_cpu[i].item()
+            prefix_len = prefix_lens_cpu[i].item()
+            seq_len = seq_lens_cpu[i].item()
+            extend_len = extend_lens_cpu[i].item()
+
+            if not prefix_in_place[i]:
+                req_to_token_pool.write(
+                    (req_idx, slice(0, prefix_len)),
+                    prefix_tensors[i],
+                )
+            req_to_token_pool.write(
+                (req_idx, slice(prefix_len, seq_len)),
+                out_cache_loc[pt : pt + extend_len],
+            )
+            pt += extend_len
+
+
+def get_last_loc(
+    req_to_token: torch.Tensor,
+    req_pool_indices_tensor: torch.Tensor,
+    prefix_lens_tensor: torch.Tensor,
+) -> torch.Tensor:
+    prefill_backend, decode_backend = attention_backends()
+    uses_triton_dispatch = prefill_backend not in (
+        "ascend",
+        "torch_native",
+    ) and decode_backend not in ("ascend", "torch_native")
+
+    if (_is_hip or _is_npu) and uses_triton_dispatch:
+        # HIP and NPU DSV4: the legacy get_last_loc_triton kernel emits a
+        # mixed-width int32->int64 store that Triton mis-compiles on HIP,
+        # producing out-of-range last_loc values under EAGLE +
+        # page_size>1 (e.g. with aiter unified attention or the triton
+        # attention backend), and can fault in the equivalent NPU DSV4
+        # allocation path. Route those paths through the variant whose
+        # in-kernel result remains int32 and is promoted only after launch.
+        # Other hardware/backends keep the original dispatcher below.
+        return get_last_loc_triton_safe(
+            req_to_token, req_pool_indices_tensor, prefix_lens_tensor
+        )
+
+    if uses_triton_dispatch:
+        impl = get_last_loc_triton
+    else:
+        impl = get_last_loc_torch
+
+    return impl(req_to_token, req_pool_indices_tensor, prefix_lens_tensor)
+
+
+def get_last_loc_torch(
+    req_to_token: torch.Tensor,
+    req_pool_indices_tensor: torch.Tensor,
+    prefix_lens_tensor: torch.Tensor,
+) -> torch.Tensor:
+    return torch.where(
+        prefix_lens_tensor > 0,
+        req_to_token[req_pool_indices_tensor, prefix_lens_tensor - 1],
+        torch.full_like(prefix_lens_tensor, -1),
+    )
+
+
+def _storage(tree_cache: BasePrefixCache) -> KVStorage | StaticKVStorage:
+    """The storage the tree's pools present to a request's lifecycle."""
+    return kv_storage_of(
+        tree_cache.req_to_token_pool, tree_cache.token_to_kv_pool_allocator
+    )
+
+
+def retire_window(
+    req: Req, frontier: int, tree_cache: BasePrefixCache, *, eviction_interval: int = 1
+) -> None:
+    """Retire the window rows of a running request behind ``frontier``,
+    keeping what the prefix tree still needs of the window."""
+    storage = _storage(tree_cache)
+    for sub_pool, window, floor in tree_cache.window_retention(req):
+        storage.advance(
+            req,
+            frontier,
+            window=window,
+            retain_floor=floor,
+            shares_prefixes=tree_cache.supports_prefix_sharing(),
+            eviction_interval=eviction_interval,
+            window_sub_pool=sub_pool,
+            reprefill_tail_tokens=tree_cache.window_reprefill_tail_tokens(req),
+        )
+
+
+def _room_in(tree_cache: BasePrefixCache):
+    """Evict from the tree until a take of ``num_tokens`` can be served."""
+    return lambda num_tokens: evict_from_tree_cache(tree_cache, num_tokens)
+
+
+def alloc_token_slots(
+    tree_cache: BasePrefixCache,
+    num_tokens: int,
+):
+    out_cache_loc = _storage(tree_cache).take_tokens(
+        num_tokens, make_room=_room_in(tree_cache)
+    )
+
+    if out_cache_loc is None:
+        error_msg = (
+            f"Out of memory. Try to lower your batch size.\n"
+            f"Try to allocate {num_tokens} tokens.\n"
+            f"{available_and_evictable_str(tree_cache)}"
+        )
+        logger.error(error_msg)
+        if tree_cache is not None:
+            tree_cache.pretty_print()
+        raise RuntimeError(error_msg)
+
+    return out_cache_loc
+
+
+def alloc_paged_token_slots_extend(
+    tree_cache: BasePrefixCache,
+    prefix_lens: torch.Tensor,
+    prefix_lens_cpu: torch.Tensor,
+    seq_lens: torch.Tensor,
+    seq_lens_cpu: torch.Tensor,
+    last_loc: torch.Tensor,
+    extend_num_tokens: int,
+    req_pool_indices: Optional[torch.Tensor] = None,
+    batch=None,
+):
+    out_cache_loc = _storage(tree_cache).take_extend(
+        rows=req_pool_indices,
+        prefix_lens=prefix_lens,
+        prefix_lens_cpu=prefix_lens_cpu,
+        seq_lens=seq_lens,
+        seq_lens_cpu=seq_lens_cpu,
+        last_loc=last_loc,
+        num_tokens=extend_num_tokens,
+        make_room=_room_in(tree_cache),
+        tree_cache=tree_cache,
+        batch=batch,
+    )
+
+    if out_cache_loc is None:
+        error_msg = (
+            f"Prefill out of memory. Try to lower your batch size.\n"
+            f"Try to allocate {extend_num_tokens} tokens.\n"
+            f"{available_and_evictable_str(tree_cache)}"
+        )
+        logger.error(error_msg)
+        if tree_cache is not None:
+            tree_cache.pretty_print()
+        raise RuntimeError(error_msg)
+
+    return out_cache_loc
+
+
+@capacity_decision
+def ensure_mamba_capacity(
+    req_to_token_pool: ReqToTokenPool,
+    state: Optional[StateStorage],
+    reqs: list[Req],
+    tree_cache: BasePrefixCache | None,
+) -> bool:
+    """Reclaim the Mamba slots needed before binding any request rows."""
+    if not req_to_token_pool.holds_state_slots:
+        return True
+
+    needed = sum(state.pending_request_slots(req_to_token_pool, req) for req in reqs)
+    supports_mamba = tree_cache is not None and tree_cache.supports_mamba()
+    if req_to_token_pool.binds_row_units and supports_mamba:
+        # The rows these requests bind take request units from the same bytes,
+        # before the state slots: reclaim for both at once.
+        rows = sum(req.kv.req_pool_idx is None for req in reqs)
+        chain = tree_cache.token_to_kv_pool_allocator
+        demand = KVDemand(state_slots=needed, request_rows=rows).completed(
+            chain.window_pool_names()
+        )
+        if chain.ensure_capacity(demand):
+            return True
+        tree_cache.evict_for_alloc(demand)
+        return chain.ensure_capacity(demand)
+
+    # Byte-coordinated for the shared allocator; plain free slots otherwise.
+    allocator = state.slots
+    tree_holds_mamba = supports_mamba and not tree_cache.request_mamba_only
+    if allocator.slots_fit(needed):
+        return True
+    if tree_holds_mamba:
+        tree_cache.evict_for_alloc(KVDemand(state_slots=needed))
+    return allocator.slots_fit(needed)
+
+
+@capacity_decision
+def alloc_tracking_slots(
+    storage: KVStorage | StaticKVStorage,
+    state: StateStorage,
+    candidates: list[tuple[Req, int]],
+    tree_cache: BasePrefixCache | None,
+) -> list[bool]:
+    """Give each (req, position) candidate a lazy tracking slot; one bool each.
+
+    A shortfall evicts cached states from the tree once; a candidate that still
+    gets no slot is False, and its boundary writes no snapshot.
+    """
+    short = bool(candidates) and (
+        envs.SGLANG_TEST_MAMBA_LAZY_POOL_FULL.get()
+        or not state.slots.slots_fit(len(candidates))
+    )
+    if short and tree_cache is not None and tree_cache.supports_mamba():
+        # A demand is what the allocation takes in all, not its shortfall:
+        # the cache reclaims what is missing of it.
+        tree_cache.evict_for_alloc(KVDemand(state_slots=len(candidates)))
+    return [storage.take_tracking_slot(req, pos) for req, pos in candidates]
+
+
+def alloc_req_slots(
+    storage: KVStorage | StaticKVStorage,
+    state: Optional[StateStorage],
+    reqs: list[Req],
+    tree_cache: BasePrefixCache | None,
+) -> list[int]:
+    """Allocate request slots from the pool.
+
+    Fail-loud: raises ``RuntimeError`` if the pool can't satisfy the batch. An
+    alloc failure here means the admission budget (``PrefillAdder``) was wrong
+    and should surface rather than be masked.
+    """
+    num_reqs = len(reqs)
+    # Keep combined serving's existing behavior: try cache eviction, then let
+    # the pool allocate. A failed precheck need not mean allocation will fail.
+    ensure_mamba_capacity(storage.requests, state, reqs, tree_cache)
+    req_pool_indices = storage.acquire(reqs)
+    if req_pool_indices is None:
+        raise RuntimeError(
+            "alloc_req_slots runs out of memory. "
+            "Please set a smaller number for `--max-running-requests`. "
+            f"{storage.requests.available_size()=}, {num_reqs=}, "
+        )
+    return req_pool_indices
+
+
+def _alloc_page_size(batch: ScheduleBatch) -> int:
+    # DCP swaps in an allocator whose page_size is the configured page_size *
+    # dcp_size, so it can be > 1 even when tree_cache.page_size is 1; branch on
+    # the real allocator's page_size there. Elsewhere the two are equal --
+    # including under KV sharding, which widens the index space but keeps the
+    # allocator page at the physical page.
+    if (_is_hip or _is_cuda or _is_xpu or _is_npu) and get_parallel().dcp_enabled:
+        return batch.tree_cache.token_to_kv_pool_allocator.page_size
+    return batch.tree_cache.page_size
+
+
+def _prefix_kv_indices(batch: ScheduleBatch, req: Req) -> tuple[torch.Tensor, bool]:
+    """Return ``(indices, in_place)`` for req's prefix.
+
+    A request holding its row (a later chunk, a borrowed session record)
+    already has its prefix there: ``in_place`` is True and ``indices`` is a view
+    of the row (req_to_token's int32), which the writer skips, instead of an
+    O(prefix) copy per step. A new request reads its match off the tree as int64
+    (``in_place`` False), which the writer copies into the row.
+
+    The view stays valid until ``write_cache_indices``: nothing in
+    ``alloc_for_extend`` writes ``[row, :prefix_len]`` of a held row (row
+    allocation skips held rows, eviction frees tree slots, not request rows,
+    and SWA eviction runs before this call).
+    """
+    if req.kv.holds_kv:
+        row = batch.req_to_token_pool.req_to_token[req.kv.req_pool_idx]
+        return row[: req.prefix_len], True
+    if req.prefix_len == 0:
+        return _EMPTY_PREFIX, False
+    return batch.tree_cache.prefix_device_indices(req), False
+
+
+def _prefix_last_locs(
+    batch: ScheduleBatch,
+    prefix_tensors: list[torch.Tensor],
+    prefix_in_place: list[bool],
+) -> list[torch.Tensor]:
+    """Each request's last prefix KV index as a 1-element int64 tensor, -1 if
+    it has no prefix. In-place prefixes (int32 views of held rows) are promoted
+    to int64, the dtype their copies had: per row for a few held rows, in one
+    gather above ``_HELD_LAST_LOC_MAX_PER_ROW``."""
+    device = batch.device
+    held = [
+        i
+        for i, (t, in_place) in enumerate(zip(prefix_tensors, prefix_in_place))
+        if in_place and len(t) > 0
+    ]
+    held_last = {}
+    if len(held) > _HELD_LAST_LOC_MAX_PER_ROW:
+        rows_cols = torch.tensor(
+            [
+                [batch.reqs[i].kv.req_pool_idx for i in held],
+                [len(prefix_tensors[i]) - 1 for i in held],
+            ],
+            dtype=torch.int64,
+            pin_memory=is_pin_memory_available(device),
+        ).to(device, non_blocking=True)
+        req_to_token = batch.req_to_token_pool.req_to_token
+        gathered = req_to_token[rows_cols[0], rows_cols[1]].to(torch.int64)
+        held_last = {i: gathered[j : j + 1] for j, i in enumerate(held)}
+    no_prefix = None
+    last_locs = []
+    for i, (t, in_place) in enumerate(zip(prefix_tensors, prefix_in_place)):
+        if len(t) == 0:
+            if no_prefix is None:
+                no_prefix = torch.full((1,), -1, dtype=torch.int64, device=device)
+            last_locs.append(no_prefix)
+        elif not in_place:
+            last_locs.append(t[-1:])
+        elif held_last:
+            last_locs.append(held_last[i])
+        else:
+            last_locs.append(t[-1:].to(torch.int64))
+    return last_locs
+
+
+def alloc_for_extend(
+    batch: ScheduleBatch,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """
+    Allocate KV cache for extend batch and write to req_to_token_pool.
+
+    Returns ``(out_cache_loc, req_pool_indices_device, req_pool_indices_cpu)``
+    (the last is the host/CPU mirror). ``alloc_req_slots`` raises ``RuntimeError``
+    if the pool can't satisfy the batch (fail-loud — see its docstring).
+    """
+    # free out-of-window swa tokens
+    batch.maybe_evict_swa()
+
+    prefixes = [_prefix_kv_indices(batch, r) for r in batch.reqs]
+    prefix_tensors = [t for t, _ in prefixes]
+    prefix_in_place = [in_place for _, in_place in prefixes]
+
+    reuse_kv = None
+    if batch.is_dllm():
+        reuse_kv = [
+            in_place and bool(r.dllm_incomplete_ids)
+            for r, in_place in zip(batch.reqs, prefix_in_place)
+        ]
+
+    # Create tensors for allocation
+    pin_memory = is_pin_memory_available(batch.device)
+    prefix_lens_cpu = torch.tensor(
+        batch.prefix_lens, dtype=torch.int64, pin_memory=pin_memory
+    )
+    extend_lens_cpu = torch.tensor(
+        batch.extend_lens, dtype=torch.int64, pin_memory=pin_memory
+    )
+    prefix_lens_device = prefix_lens_cpu.to(batch.device, non_blocking=True)
+    extend_lens_device = extend_lens_cpu.to(batch.device, non_blocking=True)
+
+    storage = kv_storage_of(batch.req_to_token_pool, batch.token_to_kv_pool_allocator)
+    # Allocate req slots (raises RuntimeError if the pool is exhausted)
+    req_pool_indices = alloc_req_slots(
+        storage,
+        batch.token_to_kv_pool_allocator.state,
+        batch.reqs,
+        batch.tree_cache,
+    )
+    req_pool_indices_cpu = torch.tensor(
+        req_pool_indices, dtype=torch.int64, pin_memory=pin_memory
+    )
+    req_pool_indices_device = req_pool_indices_cpu.to(batch.device, non_blocking=True)
+
+    # Admission already charged HiSparse scratch; allocate it with the request
+    # slot so subsequent scheduling sees the remaining physical capacity.
+    if batch.hisparse_coordinator is not None:
+        batch.hisparse_coordinator.allocate_spec_scratch(req_pool_indices)
+
+    # Allocate KV cache (throws exception on failure)
+    alloc_page_size = _alloc_page_size(batch)
+    if reuse_kv is not None and any(reuse_kv):
+        out_cache_loc = _alloc_extend_loc_with_kv_reuse(
+            batch,
+            reuse_kv,
+            prefix_tensors,
+            req_pool_indices_cpu,
+            prefix_lens_cpu,
+            extend_lens_cpu,
+            req_pool_indices_device,
+            alloc_page_size,
+            prefix_in_place=prefix_in_place,
+        )
+    elif alloc_page_size == 1:
+        alloc_extend_num_tokens = batch.extend_num_tokens
+        if is_cp_sharded_padded():
+            alloc_extend_num_tokens = get_cp_sharded_padded_allocation_size(
+                alloc_extend_num_tokens,
+                prefix_lens=prefix_lens_cpu,
+                extend_lens=extend_lens_cpu,
+            )
+        out_cache_loc = alloc_token_slots(batch.tree_cache, alloc_extend_num_tokens)
+    else:
+        # Paged allocation - build last_loc
+        last_loc = _prefix_last_locs(batch, prefix_tensors, prefix_in_place)
+        # Capacity views are separate from the logical lengths written below.
+        alloc_prefix_lens = prefix_lens_device
+        alloc_prefix_lens_cpu = prefix_lens_cpu
+        alloc_seq_lens = batch.seq_lens
+        alloc_seq_lens_cpu = batch.seq_lens_cpu
+        alloc_extend_num_tokens = batch.extend_num_tokens
+        if is_cp_sharded_padded():
+            # Allocator continuation uses the last physical row, preserving -1.
+            page_size = get_schedule().page_size
+            last_loc = [
+                torch.where(
+                    value > 0,
+                    (
+                        get_cp_sharded_padded_cache_transfer_indices(value) // page_size
+                        + 1
+                    )
+                    * page_size
+                    - 1,
+                    value,
+                )
+                for value in last_loc
+            ]
+            alloc_prefix_lens = get_cp_sharded_padded_allocation_lengths(
+                alloc_prefix_lens
+            )
+            alloc_prefix_lens_cpu = get_cp_sharded_padded_allocation_lengths(
+                alloc_prefix_lens_cpu
+            )
+            alloc_seq_lens = get_cp_sharded_padded_allocation_lengths(alloc_seq_lens)
+            alloc_seq_lens_cpu = get_cp_sharded_padded_allocation_lengths(
+                alloc_seq_lens_cpu
+            )
+            alloc_extend_num_tokens = int(
+                (alloc_seq_lens_cpu - alloc_prefix_lens_cpu).sum()
+            )
+        out_cache_loc = alloc_paged_token_slots_extend(
+            tree_cache=batch.tree_cache,
+            prefix_lens=alloc_prefix_lens,
+            prefix_lens_cpu=alloc_prefix_lens_cpu,
+            seq_lens=alloc_seq_lens,
+            seq_lens_cpu=alloc_seq_lens_cpu,
+            last_loc=torch.cat(last_loc),
+            extend_num_tokens=alloc_extend_num_tokens,
+            req_pool_indices=req_pool_indices_device,
+            batch=batch,
+        )
+
+    # Write to req_to_token_pool
+    if is_cp_sharded_padded():
+        # Rollback owns physical rows; the request table and caller need cache ids.
+        physical_out_cache_loc = out_cache_loc
+        strategy = get_cp_strategy()
+        page_size = get_schedule().page_size
+        c = strategy.cp_size
+        group_size = c * page_size
+        prefixes = prefix_lens_cpu.tolist()
+        lengths = (prefix_lens_cpu + extend_lens_cpu).tolist()
+        outputs = []
+        offset = 0
+        # Reuse the old prefix tail, then project only freshly allocated pages.
+        for indices, prefix, length in zip(prefix_tensors, prefixes, lengths):
+            start = _ceil_group_count(prefix, group_size) * group_size
+            end = _ceil_group_count(length, group_size) * group_size
+            old_tail = min(length, start) - prefix
+            if old_tail:
+                outputs.append(
+                    indices[-1].to(
+                        device=out_cache_loc.device, dtype=out_cache_loc.dtype
+                    )
+                    + torch.arange(
+                        1,
+                        old_tail + 1,
+                        device=out_cache_loc.device,
+                        dtype=out_cache_loc.dtype,
+                    )
+                )
+            local_count = (end - start) // c
+            if local_count:
+                outputs.append(
+                    from_cp_sharded_expanded_indices(
+                        out_cache_loc[offset : offset + local_count]
+                    )[: length - start].to(out_cache_loc.dtype)
+                )
+            offset += local_count
+        out_cache_loc = torch.cat(outputs) if outputs else out_cache_loc.new_empty((0,))
+    write_cache_indices(
+        out_cache_loc,
+        req_pool_indices_device,
+        req_pool_indices_cpu,
+        prefix_lens_device,
+        prefix_lens_cpu,
+        batch.seq_lens,
+        batch.seq_lens_cpu,
+        extend_lens_device,
+        extend_lens_cpu,
+        prefix_tensors,
+        batch.req_to_token_pool,
+        prefix_in_place,
+    )
+    try:
+        batch.req_to_token_pool.alloc_aux_to_lengths(
+            req_pool_indices_cpu=req_pool_indices_cpu,
+            target_seq_lens_cpu=batch.seq_lens_cpu,
+        )
+    except Exception:
+        if is_cp_sharded_padded():
+            out_cache_loc = physical_out_cache_loc
+        storage.free_tokens(out_cache_loc)
+        raise
+
+    # DSV4-NPU hook: no-op on non-DSV4 paths.
+    if _is_npu:
+        maybe_write_dsv4_extend(
+            batch,
+            req_pool_indices_cpu,
+            prefix_lens_cpu,
+            batch.seq_lens_cpu,
+        )
+
+    for req, seq_len in zip(batch.reqs, batch.seq_lens_cpu.tolist()):
+        req.kv.set_row_len(seq_len)
+        batch.tree_cache.maybe_hand_to_session(req)
+
+    return out_cache_loc, req_pool_indices_device, req_pool_indices_cpu
+
+
+def _alloc_extend_loc_with_kv_reuse(
+    batch: ScheduleBatch,
+    reuse_kv: list[bool],
+    prefix_tensors: list[torch.Tensor],
+    req_pool_indices_cpu: torch.Tensor,
+    prefix_lens_cpu: torch.Tensor,
+    extend_lens_cpu: torch.Tensor,
+    req_pool_indices_device: torch.Tensor,
+    alloc_page_size: int,
+    *,
+    prefix_in_place: Optional[list[bool]] = None,
+) -> torch.Tensor:
+    # None: no prefix is an in-place view of a held row.
+    if prefix_in_place is None:
+        prefix_in_place = [False] * len(prefix_tensors)
+    device = batch.device
+    req_to_token = batch.req_to_token_pool.req_to_token
+
+    for i, req in enumerate(batch.reqs):
+        if not reuse_kv[i]:
+            continue
+        prefix_len = int(prefix_lens_cpu[i])
+        extend_len = int(extend_lens_cpu[i])
+        retained_len = len(req.dllm_incomplete_ids)
+        if extend_len != retained_len:
+            raise RuntimeError("dLLM FDFO retained KV must be reused as a full block.")
+        if prefix_len + extend_len > req.kv.kv_allocated_len:
+            raise RuntimeError("dLLM FDFO retained KV is missing.")
+
+    alloc_extend_lens = [
+        0 if reuse_kv[i] else int(extend_lens_cpu[i]) for i in range(len(reuse_kv))
+    ]
+    alloc_extend_num_tokens = sum(alloc_extend_lens)
+
+    fresh_slots = None
+    if alloc_extend_num_tokens > 0:
+        if alloc_page_size == 1:
+            fresh_slots = alloc_token_slots(batch.tree_cache, alloc_extend_num_tokens)
+        else:
+            alloc_seq_lens_cpu = torch.tensor(
+                [
+                    (
+                        int(prefix_lens_cpu[i])
+                        if reuse_kv[i]
+                        else int(batch.seq_lens_cpu[i])
+                    )
+                    for i in range(len(reuse_kv))
+                ],
+                dtype=torch.int64,
+            )
+            last_loc = _prefix_last_locs(batch, prefix_tensors, prefix_in_place)
+            fresh_slots = alloc_paged_token_slots_extend(
+                tree_cache=batch.tree_cache,
+                prefix_lens=prefix_lens_cpu.to(device, non_blocking=True),
+                prefix_lens_cpu=prefix_lens_cpu,
+                seq_lens=alloc_seq_lens_cpu.to(device, non_blocking=True),
+                seq_lens_cpu=alloc_seq_lens_cpu,
+                last_loc=torch.cat(last_loc),
+                extend_num_tokens=alloc_extend_num_tokens,
+                req_pool_indices=req_pool_indices_device,
+                batch=batch,
+            )
+
+    reuse_dtype = fresh_slots.dtype if fresh_slots is not None else torch.int64
+    parts: list[torch.Tensor] = []
+    fresh_ptr = 0
+    for i in range(len(reuse_kv)):
+        prefix_len = int(prefix_lens_cpu[i])
+        extend_len = int(extend_lens_cpu[i])
+        if reuse_kv[i]:
+            req_idx = int(req_pool_indices_cpu[i])
+            parts.append(
+                req_to_token[req_idx, prefix_len : prefix_len + extend_len].to(
+                    reuse_dtype
+                )
+            )
+        else:
+            parts.append(fresh_slots[fresh_ptr : fresh_ptr + extend_len])
+            fresh_ptr += extend_len
+
+    return torch.cat(parts)
+
+
+def alloc_paged_token_slots_decode(
+    tree_cache: BasePrefixCache,
+    seq_lens: torch.Tensor,
+    seq_lens_cpu: torch.Tensor,
+    last_loc: torch.Tensor,
+    token_per_req: int = 1,
+    req_pool_indices: Optional[torch.Tensor] = None,
+    batch=None,
+    req_to_token_write: Optional[tuple] = None,
+) -> torch.Tensor:
+    """Allocate paged KV cache for decode batch."""
+    out_cache_loc = _storage(tree_cache).take_decode(
+        rows=req_pool_indices,
+        seq_lens=seq_lens,
+        seq_lens_cpu=seq_lens_cpu,
+        last_loc=last_loc,
+        make_room=_room_in(tree_cache),
+        req_to_token_write=req_to_token_write,
+        tree_cache=tree_cache,
+        batch=batch,
+    )
+
+    if out_cache_loc is None:
+        error_msg = (
+            f"Decode out of memory. Try to lower your batch size.\n"
+            f"Try to allocate {len(seq_lens) * token_per_req} tokens.\n"
+            f"{available_and_evictable_str(tree_cache)}"
+        )
+        logger.error(error_msg)
+        if tree_cache is not None:
+            tree_cache.pretty_print()
+        raise RuntimeError(error_msg)
+
+    return out_cache_loc
+
+
+def alloc_for_decode_default(batch: ScheduleBatch, token_per_req: int) -> torch.Tensor:
+    """
+    Allocate KV cache for decode batch and write to req_to_token_pool.
+
+    Returns:
+        out_cache_loc: allocated cache locations
+    """
+
+    batch.maybe_evict_swa()
+
+    seq_lens_gpu = batch.seq_lens
+    bs = seq_lens_gpu.shape[0]
+
+    fused_write = False
+    if _alloc_page_size(batch) == 1:
+        # Non-paged allocation
+        out_cache_loc = alloc_token_slots(batch.tree_cache, bs * token_per_req)
+    else:
+        # Paged allocation
+        fused_write = (
+            token_per_req == 1
+            and not batch.model_config.is_encoder_decoder
+            and type(batch.req_to_token_pool).write is ReqToTokenPool.write
+            and batch.tree_cache.token_to_kv_pool_allocator.supports_fused_decode_write
+        )
+        last_loc = (
+            None
+            if fused_write
+            else batch.req_to_token_pool.req_to_token[
+                batch.req_pool_indices, seq_lens_gpu - 1
+            ]
+        )
+        seq_lens_next = seq_lens_gpu + token_per_req
+        out_cache_loc = alloc_paged_token_slots_decode(
+            tree_cache=batch.tree_cache,
+            seq_lens=seq_lens_next,
+            seq_lens_cpu=batch.seq_lens_cpu + token_per_req,
+            last_loc=last_loc,
+            token_per_req=token_per_req,
+            req_pool_indices=batch.req_pool_indices,
+            batch=batch,
+            req_to_token_write=(
+                (batch.req_to_token_pool.req_to_token, batch.req_pool_indices)
+                if fused_write
+                else None
+            ),
+        )
+
+    # Write to req_to_token_pool (alloc_decode already did when fused_write)
+    if not fused_write:
+        if batch.model_config.is_encoder_decoder:
+            locs = batch.encoder_lens + seq_lens_gpu
+        else:
+            locs = seq_lens_gpu.clone()
+
+        batch.req_to_token_pool.write(
+            (batch.req_pool_indices, locs), out_cache_loc.to(torch.int32)
+        )
+
+    # DSV4-NPU hook: no-op on non-DSV4 paths.
+    if _is_npu:
+        maybe_write_dsv4_decode(
+            batch,
+            batch.req_pool_indices_cpu,
+            batch.seq_lens_cpu + token_per_req,
+            token_per_req,
+        )
+
+    try:
+        batch.req_to_token_pool.alloc_aux_to_lengths(
+            req_pool_indices_cpu=batch.req_pool_indices_cpu,
+            target_seq_lens_cpu=batch.seq_lens_cpu + token_per_req,
+        )
+    except Exception:
+        _storage(batch.tree_cache).free_tokens(out_cache_loc)
+        raise
+
+    for req in batch.reqs:
+        req.kv.allocate_decode(token_per_req)
+
+    return out_cache_loc
+
+
+@triton.jit
+def assign_req_to_token_pool(
+    req_pool_indices,
+    req_to_token,
+    start_offset,
+    end_offset,
+    out_cache_loc,
+    pool_len: tl.constexpr,
+    bs_upper: tl.constexpr,
+):
+    BLOCK_SIZE: tl.constexpr = 32
+    pid = tl.program_id(axis=0)
+    kv_start = tl.load(start_offset + pid)
+    kv_end = tl.load(end_offset + pid)
+    token_pool = req_to_token + tl.load(req_pool_indices + pid) * pool_len
+
+    length_offset = tl.arange(0, bs_upper)
+    start = tl.load(start_offset + length_offset, mask=length_offset < pid, other=0)
+    end = tl.load(end_offset + length_offset, mask=length_offset < pid, other=0)
+    out_offset = tl.sum(end - start, axis=0)
+
+    out_cache_ptr = out_cache_loc + out_offset
+
+    save_offset = tl.arange(0, BLOCK_SIZE) + kv_start
+    load_offset = tl.arange(0, BLOCK_SIZE)
+
+    num_loop = tl.cdiv(kv_end - kv_start, BLOCK_SIZE)
+    for _ in range(num_loop):
+        mask = save_offset < kv_end
+        data = tl.load(out_cache_ptr + load_offset, mask=mask)
+        tl.store(token_pool + save_offset, data, mask=mask)
+        save_offset += BLOCK_SIZE
+        load_offset += BLOCK_SIZE
+
+
+ALLOC_FOR_DECODE_FUNCS = defaultdict(lambda: alloc_for_decode_default)
+
+
+def alloc_for_decode(batch: ScheduleBatch, token_per_req: int) -> torch.Tensor:
+    return ALLOC_FOR_DECODE_FUNCS[_device_type(batch)](batch, token_per_req)
+
+
+def _device_type(batch: ScheduleBatch) -> str:
+    return torch.device(batch.device).type
+
+
+def assign_req_to_token_pool_func(
+    req_pool_indices: torch.Tensor,
+    req_to_token: torch.Tensor,
+    start_offset: torch.Tensor,
+    end_offset: torch.Tensor,
+    out_cache_loc: torch.Tensor,
+    batch_size: int,
+):
+    if _is_cpu:
+        assign_req_to_token_pool_cpu(
+            req_pool_indices,
+            req_to_token,
+            start_offset,
+            end_offset,
+            out_cache_loc,
+            req_to_token.shape[1],
+        )
+        return
+    assign_req_to_token_pool[(batch_size,)](
+        req_pool_indices,
+        req_to_token,
+        start_offset,
+        end_offset,
+        out_cache_loc,
+        req_to_token.shape[1],
+        batch_scan_width(batch_size),
+    )
+
+
+def _alloc_paged_token_slots_extend_npu(*args, **kwargs):
+    from sglang.srt.hardware_backend.npu.dsv4.dsv4_allocator import (
+        alloc_paged_token_slots_extend_npu,
+    )
+
+    return alloc_paged_token_slots_extend_npu(*args, **kwargs)
+
+
+ALLOC_EXTEND_FUNCS = defaultdict(
+    lambda: alloc_paged_token_slots_extend,
+    {"npu": _alloc_paged_token_slots_extend_npu},
+)
+
+
+def alloc_for_spec_decode(
+    tree_cache: BasePrefixCache,
+    req_to_token_pool: ReqToTokenPool,
+    *,
+    reqs: list[Req],
+    req_pool_indices: torch.Tensor,
+    cur_kv_lens: torch.Tensor,
+    cur_kv_lens_cpu: torch.Tensor,
+    nxt_kv_lens: torch.Tensor,
+    nxt_kv_lens_cpu: torch.Tensor,
+    num_needed_tokens: int,
+    batch: Optional[ScheduleBatch] = None,
+) -> None:
+    # Nothing clamps the write below to the row: an allocation past it lands in
+    # the next request's row.
+    nxt_kv_lens_list = nxt_kv_lens_cpu.tolist()
+    req_to_token_row_width = req_to_token_pool.row_width
+    max_nxt_kv_len = max(nxt_kv_lens_list, default=0)
+    if max_nxt_kv_len > req_to_token_row_width:
+        raise RuntimeError(
+            f"Speculative decode allocation ({max_nxt_kv_len}) exceeds the "
+            f"req_to_token row width ({req_to_token_row_width}); the row width "
+            "(get_req_to_token_row_width) must cover the decode-ahead "
+            "(get_decode_ahead) and its page rounding."
+        )
+
+    if num_needed_tokens > 0:
+        if tree_cache.token_to_kv_pool_allocator.page_size == 1:
+            out_cache_loc = alloc_token_slots(tree_cache, num_needed_tokens)
+        else:
+            last_loc = get_last_loc(
+                req_to_token_pool.req_to_token, req_pool_indices, cur_kv_lens
+            )
+            allocator = tree_cache.token_to_kv_pool_allocator
+            if batch is not None and batch.hisparse_coordinator is not None:
+                # Spec decode reserves logical target slots here. Target verify
+                # later binds those slots to HiSparse's extra page; allocating
+                # target physical pages first both wastes memory and breaks the
+                # physical paged allocator's last_loc chain after the reserve is
+                # released. Draft KV has its own logical GPU-page mapping.
+                evict_from_tree_cache(
+                    tree_cache,
+                    num_needed_tokens + len(nxt_kv_lens_cpu) * allocator.page_size,
+                )
+                out_cache_loc = allocator.alloc_logical_only(
+                    cur_kv_lens,
+                    cur_kv_lens_cpu,
+                    nxt_kv_lens,
+                    nxt_kv_lens_cpu,
+                    last_loc,
+                    num_needed_tokens,
+                )
+                if out_cache_loc is None:
+                    raise RuntimeError(
+                        "HiSparse spec decode failed to allocate logical KV slots."
+                    )
+            else:
+                out_cache_loc = ALLOC_EXTEND_FUNCS[_device_type(batch)](
+                    tree_cache,
+                    cur_kv_lens,
+                    cur_kv_lens_cpu,
+                    nxt_kv_lens,
+                    nxt_kv_lens_cpu,
+                    last_loc,
+                    num_needed_tokens,
+                    req_pool_indices=req_pool_indices,
+                    batch=batch,
+                )
+        # Updating req_to_token is a write to a shared tensor: it must not overlap
+        # with the previous batch's forward, which also reads req_to_token.
+        assign_req_to_token_pool_func(
+            req_pool_indices,
+            req_to_token_pool.req_to_token,
+            cur_kv_lens,
+            nxt_kv_lens,
+            out_cache_loc,
+            len(reqs),
+        )
+
+    for req, nxt_kv_len in zip(reqs, nxt_kv_lens_list, strict=True):
+        req.kv.allocate_spec_decode(nxt_kv_len)
+
+
